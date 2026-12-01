@@ -134,3 +134,9 @@ src/
   client/     # React + Canvas 故障艺术科幻交易终端 GUI
 tests/        # 引擎数学、确定性对局流程与 API/WS 集成测试
 ```
+
+---
+
+## 七、殿堂战报（Hall of Fame）
+
+查看经典实盘对局与「时间钳形攻势」高光复盘：[HALL_OF_FAME.md](./HALL_OF_FAME.md)（首战记录：Antigravity 5 日不限时挑战赛 **¥100,000 → ¥301,237，+201.2%** 断层夺冠）。

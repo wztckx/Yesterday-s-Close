@@ -282,6 +282,22 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleBriefingChoice = async (choice: { leverage?: number; augmentId?: string }) => {
+    if (!session) return;
+    try {
+      const res = await authFetch<{ state: PlayerGameStateView }>(
+        `/api/games/${encodeURIComponent(session.gameId)}/briefing-choice`,
+        {
+          method: 'POST',
+          body: JSON.stringify(choice)
+        }
+      );
+      setGameState(res.state);
+    } catch (err) {
+      reportError(err);
+    }
+  };
+
   const handleLeaveSession = () => {
     saveSession(null);
     setSession(null);
@@ -335,6 +351,7 @@ export const App: React.FC = () => {
           muted={muted}
           onToggleMute={toggleMute}
           onSubmitOrders={handleSubmitOrders}
+          onBriefingChoice={handleBriefingChoice}
           onReady={handleReady}
           onLeaveSession={handleLeaveSession}
           onOpenAgentModal={() => setShowAgentModal(true)}

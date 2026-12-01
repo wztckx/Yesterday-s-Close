@@ -10,6 +10,8 @@ interface WsMessage {
   archetype?: BotArchetype;
   name?: string;
   playerId?: string;
+  leverage?: number;
+  augmentId?: string;
 }
 
 export function attachWebSocketHandler(server: HttpServer, roomManager: RoomManager): WebSocketServer {
@@ -66,6 +68,12 @@ export function attachWebSocketHandler(server: HttpServer, roomManager: RoomMana
               Array.isArray(msg.orders) ? msg.orders : [],
               typeof msg.ready === 'boolean' ? msg.ready : true
             );
+            break;
+          case 'briefing_choice':
+            roomManager.submitBriefingChoice(gameId, token, {
+              leverage: typeof msg.leverage === 'number' ? msg.leverage : undefined,
+              augmentId: typeof msg.augmentId === 'string' ? msg.augmentId : undefined
+            });
             break;
           case 'ready':
             roomManager.setReady(gameId, token);

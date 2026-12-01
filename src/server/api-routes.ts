@@ -228,6 +228,19 @@ export async function handleApiRequest(
       return true;
     }
 
+    if (req.method === 'POST' && subPath === 'briefing-choice') {
+      const body = await readJsonBody(req);
+      const token = extractToken(req, url, body);
+      if (!token) {
+        throw new RoomError(401, 'Missing player token.');
+      }
+      const leverage = typeof body.leverage === 'number' ? body.leverage : undefined;
+      const augmentId = typeof body.augmentId === 'string' ? body.augmentId : undefined;
+      const state = roomManager.submitBriefingChoice(gameId, token, { leverage, augmentId });
+      sendJson(res, 200, { state });
+      return true;
+    }
+
     if (req.method === 'POST' && subPath === 'ready') {
       const body = await readJsonBody(req);
       const token = extractToken(req, url, body);

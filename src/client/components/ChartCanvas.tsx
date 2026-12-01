@@ -137,7 +137,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
     prevReplayNodeRef.current = rn;
 
     const geom = geomRef.current;
-    const frame = props.report.frames[rn];
+    const frame = props.report.frames.find((f) => f.node === rn) ?? props.report.frames[rn];
     if (!geom || !frame || frame.grossVolume <= 0) return;
 
     const cx = geom.xForNode(frame.node);
@@ -597,10 +597,12 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
         // ============================================================
         const { report, replayNode, replayProgress, yourPlayerId } = p;
         const frames = report.frames;
+        const maxIdx = Math.max(1, frames.length - 1);
         const progress = Math.max(0, Math.min(12, replayProgress ?? replayNode));
-        const floorIdx = Math.floor(progress);
-        const ceilIdx = Math.min(12, Math.ceil(progress));
-        const frac = progress - floorIdx;
+        const frameProgress = (progress / 12) * maxIdx;
+        const floorIdx = Math.floor(frameProgress);
+        const ceilIdx = Math.min(maxIdx, Math.ceil(frameProgress));
+        const frac = frameProgress - floorIdx;
 
         const interpPrice = (idxA: number, idxB: number, t: number, field: 'originalPrice' | 'rewrittenPrice') =>
           frames[idxA][field] + (frames[idxB][field] - frames[idxA][field]) * t;
@@ -663,16 +665,23 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
         ctx.stroke();
         ctx.restore();
 
-        // 4. Static Volume Impact Rings on revealed nodes
+        // 4. Static Volume Impact Rings on revealed substeps (distinguishing forward/herd half-steps)
         for (let i = 1; i <= floorIdx; i++) {
           const f = frames[i];
           if (f.grossVolume > 0) {
             const x = xForNode(f.node);
             const y = yForPrice(f.rewrittenPrice);
-            const radius = Math.min(13, 4 + f.grossVolume / 20);
+            const isForwardOnly = f.isHalfStep || (f.reverseNetVolume === 0 && (f.forwardNetVolume !== 0 || f.herdNetVolume !== 0));
+            const radius = isForwardOnly
+              ? Math.min(8, 2.5 + f.grossVolume / 28)
+              : Math.min(13, 4 + f.grossVolume / 20);
             ctx.save();
-            ctx.strokeStyle = f.netVolume >= 0 ? 'rgba(16, 185, 129, 0.62)' : 'rgba(244, 63, 94, 0.72)';
-            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = isForwardOnly
+              ? 'rgba(212, 162, 89, 0.72)'
+              : f.netVolume >= 0
+              ? 'rgba(16, 185, 129, 0.62)'
+              : 'rgba(244, 63, 94, 0.72)';
+            ctx.lineWidth = isForwardOnly ? 1.1 : 1.4;
             ctx.beginPath();
             ctx.arc(x, y, radius, 0, Math.PI * 2);
             ctx.stroke();
@@ -687,7 +696,15 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
             if (o.playerId === yourPlayerId) yourRevealed.push(o);
           }
         }
-        drawOrderMarkers(ctx, yourRevealed, (n) => yForPrice(frames[n].execPrice), xForNode);
+        drawOrderMarkers(
+          ctx,
+          yourRevealed,
+          (n) => {
+            const matched = frames.find((fr) => fr.node === n);
+            return yForPrice(matched ? matched.execPrice : frames[0].execPrice);
+          },
+          xForNode
+        );
 
         // 6. Forward Laser Playhead
         ctx.save();
@@ -793,16 +810,34 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
         ctx.restore();
 
         // 9. Leader-Line Tactical Callout Boxes for Top 3 Revealed Turning-Point Orders
-        const revealedCandidates: { node: number; time: string; qty: number; isYou: boolean }[] = [];
+        const revealedCandidates: {
+          node: number;
+          time: string;
+          qty: number;
+          rewrittenPrice: number;
+          isYou: boolean;
+        }[] = [];
         for (let i = 1; i <= floorIdx; i++) {
           const f = frames[i];
           const myNet = f.orders
             .filter((o) => o.playerId === yourPlayerId)
             .reduce((acc, o) => acc + o.quantity, 0);
           if (myNet !== 0) {
-            revealedCandidates.push({ node: f.node, time: f.time, qty: myNet, isYou: true });
+            revealedCandidates.push({
+              node: f.node,
+              time: f.time,
+              qty: myNet,
+              rewrittenPrice: f.rewrittenPrice,
+              isYou: true
+            });
           } else if (Math.abs(f.netVolume) >= 35) {
-            revealedCandidates.push({ node: f.node, time: f.time, qty: f.netVolume, isYou: false });
+            revealedCandidates.push({
+              node: f.node,
+              time: f.time,
+              qty: f.netVolume,
+              rewrittenPrice: f.rewrittenPrice,
+              isYou: false
+            });
           }
         }
         // Prioritize your own orders, then highest volume, pick up to 3 well-spaced callouts
@@ -820,7 +855,7 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
 
         for (const c of chosen) {
           const nx = xForNode(c.node);
-          const ny = yForPrice(frames[c.node].rewrittenPrice);
+          const ny = yForPrice(c.rewrittenPrice);
           const isBuy = c.qty > 0;
           const accent = isBuy ? '#34d399' : '#fb7185';
           const tag = `${c.time} ${isBuy ? 'BUY' : 'SELL'} ${isBuy ? '+' : ''}${c.qty}`;
@@ -946,15 +981,18 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
       }
       hoverTooltip = { title: `${pt.time} (N${hoverNode})`, lines, leftPx };
     } else {
-      const f = props.report.frames[hoverNode];
-      hoverTooltip = {
-        title: `${f.time} (N${hoverNode})`,
-        lines: [
-          `原价 ¥${f.originalPrice.toFixed(2)} → 改写 ¥${f.rewrittenPrice.toFixed(2)}`,
-          `成交 ¥${f.execPrice.toFixed(2)} · 净量 ${f.netVolume > 0 ? '+' : ''}${f.netVolume}`
-        ],
-        leftPx
-      };
+      const f = props.report.frames.find((fr) => fr.node === hoverNode) ?? props.report.frames[hoverNode];
+      if (f) {
+        hoverTooltip = {
+          title: `${f.time} (N${f.node})`,
+          lines: [
+            `原价 ¥${f.originalPrice.toFixed(2)} → 改写 ¥${f.rewrittenPrice.toFixed(2)}`,
+            `成交 ¥${f.execPrice.toFixed(2)} · 净量 ${f.netVolume > 0 ? '+' : ''}${f.netVolume}`,
+            `逆向 ${f.reverseNetVolume >= 0 ? '+' : ''}${f.reverseNetVolume} · 正向 ${f.forwardNetVolume >= 0 ? '+' : ''}${f.forwardNetVolume} · 散户 ${f.herdNetVolume >= 0 ? '+' : ''}${f.herdNetVolume}`
+          ],
+          leftPx
+        };
+      }
     }
   }
 

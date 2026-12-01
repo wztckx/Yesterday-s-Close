@@ -9,7 +9,92 @@ export type BotArchetype =
   | 'contrarian'
   | 'manipulator'
   | 'late_mover'
-  | 'hedger';
+  | 'hedger'
+  | 'momentum_chaser'
+  | 'panic_harvester'
+  | 'volatility_sniper'
+  | 'shadow_mimic'
+  | 'dawn_ambusher'
+  | 'close_scalper'
+  | 'chaos_gambler';
+
+export type ForwardBotArchetype =
+  | 'fwd_momentum'
+  | 'fwd_breakout'
+  | 'fwd_mean_reverter'
+  | 'fwd_panic_seller'
+  | 'fwd_dip_buyer'
+  | 'fwd_vwap_whale'
+  | 'fwd_vol_arb'
+  | 'fwd_squeezer';
+
+export type ActorKind = 'reverse_player' | 'forward_bot' | 'retail_herd';
+
+export type LeverageLevel = 1 | 2 | 3 | 4;
+
+export type AugmentTier = 'silver' | 'gold' | 'prismatic';
+
+export interface AugmentModifiers {
+  slippageDiscountPct?: number;
+  earlyNodeSlippageDiscountPct?: number;
+  dailyVolumeMultiplier?: number;
+  grossPositionMultiplier?: number;
+  allNodeCapMultiplier?: number;
+  lowLiqNodeCapMultiplier?: number;
+  zeroTelemetryJitter?: boolean;
+  darkPoolStealth?: boolean;
+  highLiqProfitBonusPct?: number;
+  rebatePerShare?: number;
+  forwardAlignedBonusPct?: number;
+  maxDailyLossCapPct?: number;
+  signFlipBountyPerOrder?: number;
+  positiveParadoxBonusPct?: number;
+  unlock4xLeverage?: boolean;
+  preventBankruptcyFloor?: number;
+  herdAmplifier?: number;
+  profitBoostPct?: number;
+  lossReductionPct?: number;
+}
+
+export interface AugmentSpec {
+  id: string;
+  tier: AugmentTier;
+  nameZh: string;
+  nameEn: string;
+  summary: string;
+  badgeText: string;
+  modifiers: AugmentModifiers;
+}
+
+export interface MarketEventEffects {
+  lambdaMultiplier?: number;
+  herdMultiplier?: number;
+  forwardBotScaleMultiplier?: number;
+  shortSlippagePenaltyPct?: number;
+}
+
+export interface MarketEventSpec {
+  id: string;
+  nameZh: string;
+  nameEn: string;
+  description: string;
+  badgeText: string;
+  severity: 'LOW' | 'MODERATE' | 'HIGH';
+  effects: MarketEventEffects;
+}
+
+export interface ForwardBotBriefing {
+  id: string;
+  name: string;
+  archetype: ForwardBotArchetype | 'retail_herd';
+  labelZh: string;
+  labelEn: string;
+  strategySummary: string;
+  triggerHint: string;
+  focusStockIds?: string[];
+  leverage: number;
+  isPermanent: boolean;
+}
 
 export type LiquidityTier = 'HIGH' | 'MEDIUM' | 'MEDIUM_LOW' | 'LOW';
 export type VolatilityTier = 'LOW' | 'MEDIUM' | 'HIGH';
@@ -61,6 +146,8 @@ export interface ExecutedOrder extends CommittedOrder {
   expectedPnl: number;
   actualPnl: number;
   pnlDelta: number;
+  actorKind?: ActorKind;
+  substep?: number;
 }
 
 export type DisturbanceLevel = 'NONE' | 'LOW' | 'MODERATE' | 'SEVERE' | 'CRITICAL';
@@ -83,12 +170,17 @@ export interface AnomalyTelemetry {
 
 export interface StockTimelineFrame {
   node: number;
+  substep: number;
+  isHalfStep: boolean;
   time: string;
   originalPrice: number;
   rewrittenPrice: number;
   execPrice: number;
   netVolume: number;
   grossVolume: number;
+  reverseNetVolume: number;
+  forwardNetVolume: number;
+  herdNetVolume: number;
   cumulativeNetVolume: number;
   orders: ExecutedOrder[];
 }
@@ -107,6 +199,10 @@ export interface PlayerDaySummary {
   playerId: string;
   name: string;
   kind: PlayerKind;
+  leverage: number;
+  augmentId?: string;
+  augmentNameZh?: string;
+  augmentBonusPnl: number;
   startCash: number;
   dayPnl: number;
   expectedPnl: number;
@@ -126,11 +222,27 @@ export interface DayAward {
   detail: string;
 }
 
+export interface ForwardActorDaySummary {
+  actorId: string;
+  name: string;
+  archetype: ForwardBotArchetype | 'retail_herd';
+  actorKind: 'forward_bot' | 'retail_herd';
+  leverage: number;
+  tradeCount: number;
+  grossVolume: number;
+  netVolume: number;
+  estimatedPnl: number;
+  pnlByStock: Record<string, number>;
+}
+
 export interface DayReport {
   dayIndex: number;
   calendarLabel: string;
   stocks: StockDayReport[];
   playerSummaries: PlayerDaySummary[];
+  forwardSummaries: ForwardActorDaySummary[];
+  activeForwardBots: ForwardBotBriefing[];
+  marketEvent?: MarketEventSpec;
   allOrders: ExecutedOrder[];
   awards: DayAward[];
 }
@@ -142,6 +254,9 @@ export interface RoomConfig {
   infoMode: InfoMode;
   seed?: number;
   maxPlayers: number;
+  enableForwardBots?: boolean;
+  enableRetailHerd?: boolean;
+  forwardBotCount?: number;
 }
 
 export interface PlayerPublicInfo {
@@ -149,6 +264,8 @@ export interface PlayerPublicInfo {
   name: string;
   kind: PlayerKind;
   botArchetype?: BotArchetype;
+  leverage: number;
+  selectedAugment?: AugmentSpec | null;
   cash: number;
   bankrupt: boolean;
   ready: boolean;
@@ -160,6 +277,10 @@ export interface PlayerSelfView {
   id: string;
   name: string;
   kind: PlayerKind;
+  leverage: number;
+  maxLeverage: number;
+  offeredAugments: AugmentSpec[];
+  selectedAugment: AugmentSpec | null;
   cash: number;
   bankrupt: boolean;
   ready: boolean;
@@ -233,6 +354,8 @@ export interface PlayerGameStateView {
   you: PlayerSelfView;
   players: PlayerPublicInfo[];
   stocks: StockStateView[];
+  activeForwardBots: ForwardBotBriefing[];
+  marketEvent: MarketEventSpec | null;
   currentDayReport: DayReport | null;
   pastDays: DayReport[];
   finalRankings: FinalRankingEntry[] | null;
@@ -254,6 +377,7 @@ export interface GameListItem {
 export interface GeneratedStockDay {
   stockId: string;
   prices: number[]; // length 13 (index 0..12)
+  substepPrices: number[]; // length 25 (index 0..24)
   pattern: string;
   headlineZh: string;
   headlineEn: string;
@@ -262,4 +386,6 @@ export interface GeneratedStockDay {
 export interface GeneratedDayMarket {
   dayIndex: number;
   stocks: Record<string, GeneratedStockDay>;
+  forwardBots: ForwardBotBriefing[];
+  marketEvent: MarketEventSpec;
 }

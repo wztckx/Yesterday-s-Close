@@ -1,6 +1,7 @@
 import { STOCKS_BY_ID } from '../../shared/constants.js';
-import { validateOrderBatch } from '../../shared/engine.js';
+import { getEffectiveStockLimits, validateOrderBatch } from '../../shared/engine.js';
 import type {
+  AugmentSpec,
   BotArchetype,
   OrderInput,
   PlayerGameStateView,
@@ -12,21 +13,24 @@ function clampOrder(
   desiredQty: number,
   currentPos: number,
   remainingDailyVol: number,
-  remainingGrossCap: number
+  remainingGrossCap: number,
+  leverage = 1,
+  augment?: AugmentSpec | null
 ): number {
   if (desiredQty === 0 || remainingDailyVol <= 0) return 0;
 
-  let q = Math.trunc(desiredQty);
-  const maxPerNode = stock.spec.maxOrderPerNode;
+  const limits = getEffectiveStockLimits(stock.spec, leverage, augment);
+  let q = Math.trunc(desiredQty * Math.max(1, leverage));
+  const maxPerNode = limits.maxOrderPerNode;
   if (q > maxPerNode) q = maxPerNode;
   if (q < -maxPerNode) q = -maxPerNode;
 
   // Enforce per-stock position cap
   const nextPos = currentPos + q;
-  if (nextPos > stock.spec.maxPosition) {
-    q = stock.spec.maxPosition - currentPos;
-  } else if (nextPos < -stock.spec.maxPosition) {
-    q = -stock.spec.maxPosition - currentPos;
+  if (nextPos > limits.maxPosition) {
+    q = limits.maxPosition - currentPos;
+  } else if (nextPos < -limits.maxPosition) {
+    q = -limits.maxPosition - currentPos;
   }
 
   // Enforce daily volume cap
@@ -76,7 +80,15 @@ function finalizeBatch(
 
   for (const { stock, qty } of rawDesired) {
     const pos = state.you.positions[stock.spec.id] ?? 0;
-    const clamped = clampOrder(stock, qty, pos, remainingDaily, remainingGross);
+    const clamped = clampOrder(
+      stock,
+      qty,
+      pos,
+      remainingDaily,
+      remainingGross,
+      state.you.leverage,
+      state.you.selectedAugment
+    );
     if (clamped !== 0) {
       const nextPos = pos + clamped;
       remainingDaily -= Math.abs(clamped);
@@ -89,7 +101,9 @@ function finalizeBatch(
     orders: result,
     positions: state.you.positions,
     dailyVolumeUsed: state.you.dailyVolumeUsed,
-    bankrupt: state.you.bankrupt
+    bankrupt: state.you.bankrupt,
+    leverage: state.you.leverage,
+    augment: state.you.selectedAugment
   });
   return check.valid ? check.normalized : [];
 }
@@ -259,6 +273,182 @@ function decideHedger(state: PlayerGameStateView, rng: () => number): OrderInput
   return finalizeBatch(state, picks.slice(0, 3));
 }
 
+function decideMomentumChaser(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // Chases the steepest directional moves on the original curve, betting consensus holds
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+  const ranked = [...state.stocks]
+    .map((stock) => {
+      const edge = getEdgePct(stock);
+      const slope = Math.abs(stock.originalIntradayChangePct) / 100;
+      return { stock, edge, score: Math.abs(edge) * (1 + slope * 2) };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  for (const item of ranked.slice(0, 2)) {
+    if (Math.abs(item.edge) < 0.03) continue;
+    const dir = item.edge > 0 ? 1 : -1;
+    const size = Math.round((24 + rng() * 24) * (1 + Math.min(0.6, Math.abs(item.edge) * 3)));
+    picks.push({ stock: item.stock, qty: dir * size });
+  }
+  return finalizeBatch(state, picks);
+}
+
+function decidePanicHarvester(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // Hunts steep drops and strong outflow signals to scoop cheap shares
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+  const hasPanicForwardBot = state.activeForwardBots.some((b) => b.archetype === 'fwd_panic_seller');
+
+  for (const stock of state.stocks) {
+    const edge = getEdgePct(stock);
+    const flow = stock.anomaly?.netFlow ?? 'BALANCED';
+    // Deep drop on original curve (edge > 0.06 means originalPrice << openPrice) or strong selling panic
+    if (edge > 0.06 || flow === 'STRONG_OUTFLOW' || (hasPanicForwardBot && edge > 0.04)) {
+      const boost = flow === 'STRONG_OUTFLOW' ? 1.35 : 1.0;
+      const qty = Math.round((28 + rng() * 24) * boost);
+      picks.push({ stock, qty });
+    } else if (edge < -0.09 && flow === 'STRONG_INFLOW') {
+      // Also harvest euphoric blow-off tops
+      picks.push({ stock, qty: -Math.round(24 + rng() * 20) });
+    }
+  }
+  return finalizeBatch(state, picks.slice(0, 2));
+}
+
+function decideVolatilitySniper(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // Targets HIGH volatility stocks at local inflection points
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+  const node = state.currentNode;
+  const highVol = state.stocks.filter((s) => s.spec.volatilityTier === 'HIGH');
+
+  for (const stock of highVol) {
+    const curve = stock.originalCurve;
+    const cur = curve[node]?.price ?? stock.currentOriginalPrice;
+    const prev = curve[Math.max(0, node - 1)]?.price ?? cur;
+    const next = curve[Math.min(curve.length - 1, node + 1)]?.price ?? cur;
+    const isPivot = (cur > prev && cur > next) || (cur < prev && cur < next);
+    const edge = getEdgePct(stock);
+
+    if ((isPivot && Math.abs(edge) > 0.025) || Math.abs(edge) > 0.075) {
+      const dir = edge > 0 ? 1 : -1;
+      const mult = isPivot ? 1.3 : 0.9;
+      picks.push({ stock, qty: Math.round(dir * (22 + rng() * 24) * mult) });
+    }
+  }
+  return finalizeBatch(state, picks.slice(0, 2));
+}
+
+function decideShadowMimic(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // Rides telemetry net flow when disturbance is low/moderate, flips contrarian when critical
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+
+  for (const stock of state.stocks) {
+    const anomaly = stock.anomaly;
+    if (!anomaly || anomaly.netFlow === 'BALANCED') continue;
+    const isInflow = anomaly.netFlow === 'SUSPECTED_INFLOW' || anomaly.netFlow === 'STRONG_INFLOW';
+    const flowDir = isInflow ? 1 : -1;
+
+    if (anomaly.disturbance === 'LOW' || anomaly.disturbance === 'MODERATE') {
+      // Ride the wave
+      picks.push({ stock, qty: Math.round(flowDir * (18 + rng() * 20)) });
+    } else if (anomaly.disturbance === 'CRITICAL') {
+      // Betray the overcrowded wave
+      picks.push({ stock, qty: Math.round(-flowDir * (28 + rng() * 22)) });
+    }
+  }
+
+  if (picks.length === 0 && state.currentNode === 12) {
+    const best = [...state.stocks].sort((a, b) => Math.abs(getEdgePct(b)) - Math.abs(getEdgePct(a)))[0];
+    if (best && Math.abs(getEdgePct(best)) > 0.04) {
+      picks.push({ stock: best, qty: Math.sign(getEdgePct(best)) * Math.round(16 + rng() * 14) });
+    }
+  }
+  return finalizeBatch(state, picks.slice(0, 2));
+}
+
+function decideDawnAmbusher(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // Focuses on early morning nodes (1..4) to ignite forward-bot / retail-herd butterfly chains
+  const node = state.currentNode;
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+  const hasPanicBot = state.activeForwardBots.some((b) => b.archetype === 'fwd_panic_seller');
+  const hasSqueezer = state.activeForwardBots.some((b) => b.archetype === 'fwd_squeezer');
+
+  if (node >= 9) {
+    // Plant light afternoon trap positions first
+    const target = state.stocks.find(
+      (s) => s.spec.liquidityTier === 'LOW' || s.spec.liquidityTier === 'MEDIUM_LOW'
+    );
+    if (target) {
+      const dir = hasPanicBot ? 1 : hasSqueezer ? -1 : getEdgePct(target) >= 0 ? 1 : -1;
+      picks.push({ stock: target, qty: Math.round(dir * (18 + rng() * 14)) });
+    }
+    return finalizeBatch(state, picks);
+  }
+
+  if (node <= 4) {
+    // Dawn ignition! Heavy impact orders at 09:50..10:50 to trigger forward bots & retail herd
+    const ranked = [...state.stocks].sort((a, b) => b.spec.lambda - a.spec.lambda);
+    for (const stock of ranked.slice(0, 2)) {
+      const pos = state.you.positions[stock.spec.id] ?? 0;
+      let dir = getEdgePct(stock) >= 0 ? 1 : -1;
+      if (hasPanicBot && pos > 0) {
+        // Already long in afternoon -> slam morning down to trigger panic cascade? No, if long in afternoon, want lower execPrice in afternoon => slam morning DOWN!
+        dir = -1;
+      } else if (hasSqueezer && pos < 0) {
+        // Short in afternoon -> want higher execPrice in afternoon => pump morning UP!
+        dir = 1;
+      }
+      picks.push({ stock, qty: Math.round(dir * (35 + rng() * 25)) });
+    }
+  }
+  return finalizeBatch(state, picks);
+}
+
+function decideCloseScalper(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // Strikes hard in afternoon close nodes (9..12), stays light and defensive in the morning
+  const node = state.currentNode;
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+
+  if (node >= 9) {
+    const ranked = [...state.stocks].sort((a, b) => Math.abs(getEdgePct(b)) - Math.abs(getEdgePct(a)));
+    for (const stock of ranked.slice(0, 2)) {
+      const edge = getEdgePct(stock);
+      if (Math.abs(edge) < 0.025) continue;
+      const dir = edge > 0 ? 1 : -1;
+      picks.push({ stock, qty: Math.round(dir * (30 + rng() * 26)) });
+    }
+  } else if (node <= 3) {
+    // Lightly trim if disturbance went extreme
+    for (const stock of state.stocks) {
+      const pos = state.you.positions[stock.spec.id] ?? 0;
+      if (pos !== 0 && isDisturbed(stock)) {
+        picks.push({ stock, qty: -Math.trunc(pos * 0.35) });
+      }
+    }
+  }
+  return finalizeBatch(state, picks.slice(0, 2));
+}
+
+function decideChaosGambler(state: PlayerGameStateView, rng: () => number): OrderInput[] {
+  // High-entropy unpredictable sizing and occasional shock orders
+  if (rng() < 0.25) return [];
+  const picks: Array<{ stock: StockStateView; qty: number }> = [];
+  const count = rng() > 0.55 ? 2 : 1;
+
+  for (let i = 0; i < count; i++) {
+    const stock = state.stocks[Math.floor(rng() * state.stocks.length)];
+    if (!stock) continue;
+    const edge = getEdgePct(stock);
+    // 65% follow edge, 35% pure chaos contrarian
+    const dir = rng() < 0.65 ? (edge >= 0 ? 1 : -1) : rng() < 0.5 ? 1 : -1;
+    const isWhaleRoll = rng() > 0.8;
+    const size = isWhaleRoll
+      ? Math.round(stock.spec.maxOrderPerNode * (0.7 + rng() * 0.3))
+      : Math.round(15 + rng() * 35);
+    picks.push({ stock, qty: dir * size });
+  }
+  return finalizeBatch(state, picks);
+}
+
 export function decideBotOrders(
   state: PlayerGameStateView,
   archetype: BotArchetype,
@@ -279,6 +469,20 @@ export function decideBotOrders(
       return decideLateMover(state, rng);
     case 'hedger':
       return decideHedger(state, rng);
+    case 'momentum_chaser':
+      return decideMomentumChaser(state, rng);
+    case 'panic_harvester':
+      return decidePanicHarvester(state, rng);
+    case 'volatility_sniper':
+      return decideVolatilitySniper(state, rng);
+    case 'shadow_mimic':
+      return decideShadowMimic(state, rng);
+    case 'dawn_ambusher':
+      return decideDawnAmbusher(state, rng);
+    case 'close_scalper':
+      return decideCloseScalper(state, rng);
+    case 'chaos_gambler':
+      return decideChaosGambler(state, rng);
     default:
       return [];
   }

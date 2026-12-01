@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { TIME_NODES } from '../../shared/constants.js';
-import { validateOrderBatch } from '../../shared/engine.js';
+import { getEffectiveStockLimits, validateOrderBatch } from '../../shared/engine.js';
 import type {
   AnomalyTelemetry,
+  AugmentTier,
   OrderInput,
   PlayerGameStateView,
   StockStateView
@@ -16,11 +17,18 @@ interface TradingViewProps {
   muted: boolean;
   onToggleMute: () => void;
   onSubmitOrders: (orders: OrderInput[], ready: boolean) => Promise<void>;
+  onBriefingChoice: (choice: { leverage?: number; augmentId?: string }) => Promise<void>;
   onReady: () => Promise<void>;
   onLeaveSession: () => void;
   onOpenAgentModal: () => void;
   onOpenRulesModal: () => void;
 }
+
+const AUGMENT_TIER_STYLE: Record<AugmentTier, { label: string; border: string; badge: string }> = {
+  silver: { label: '银级 SILVER', border: 'rgba(148, 163, 184, 0.72)', badge: 'badge-cyan' },
+  gold: { label: '金级 GOLD', border: 'rgba(212, 162, 89, 0.85)', badge: 'badge-amber' },
+  prismatic: { label: '棱彩 PRISMATIC', border: 'rgba(244, 63, 94, 0.9)', badge: 'badge-magenta' }
+};
 
 const DISTURBANCE_ZH: Record<AnomalyTelemetry['disturbance'], string> = {
   NONE: '平静 NONE',
@@ -129,6 +137,7 @@ export const TradingView: React.FC<TradingViewProps> = ({
   muted,
   onToggleMute,
   onSubmitOrders,
+  onBriefingChoice,
   onReady,
   onLeaveSession,
   onOpenAgentModal,
@@ -140,6 +149,7 @@ export const TradingView: React.FC<TradingViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [lockPulseKey, setLockPulseKey] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
+  const [bottomTab, setBottomTab] = useState<'orders' | 'pincer'>('orders');
 
   const handleExitClick = () => {
     synth.playClick();
@@ -169,14 +179,25 @@ export const TradingView: React.FC<TradingViewProps> = ({
       orders: draftOrdersArray,
       positions: state.you.positions,
       dailyVolumeUsed: state.you.dailyVolumeUsed,
-      bankrupt: state.you.bankrupt
+      bankrupt: state.you.bankrupt,
+      leverage: state.you.leverage,
+      augment: state.you.selectedAugment
     });
-  }, [draftOrdersArray, state.you.positions, state.you.dailyVolumeUsed, state.you.bankrupt]);
+  }, [
+    draftOrdersArray,
+    state.you.positions,
+    state.you.dailyVolumeUsed,
+    state.you.bankrupt,
+    state.you.leverage,
+    state.you.selectedAugment
+  ]);
 
   const setDraftQty = (stockId: string, rawQty: number) => {
     const spec = state.stocks.find((s) => s.spec.id === stockId)?.spec;
-    const maxNode = spec?.maxOrderPerNode ?? 100;
-    const clamped = Math.max(-maxNode, Math.min(maxNode, Math.trunc(rawQty)));
+    const limits = spec
+      ? getEffectiveStockLimits(spec, state.you.leverage, state.you.selectedAugment)
+      : { maxOrderPerNode: 100, maxPosition: 250 };
+    const clamped = Math.max(-limits.maxOrderPerNode, Math.min(limits.maxOrderPerNode, Math.trunc(rawQty)));
     setDraftsByKey((prev) => ({
       ...prev,
       [nodeKey]: {
@@ -188,8 +209,13 @@ export const TradingView: React.FC<TradingViewProps> = ({
 
   const selectedDraftQty = currentDrafts[selectedStock.spec.id] ?? 0;
   const selectedPos = selectedStock.yourPosition;
-  const maxPos = selectedStock.spec.maxPosition;
-  const maxNode = selectedStock.spec.maxOrderPerNode;
+  const effectiveSelectedLimits = getEffectiveStockLimits(
+    selectedStock.spec,
+    state.you.leverage,
+    state.you.selectedAugment
+  );
+  const maxPos = effectiveSelectedLimits.maxPosition;
+  const maxNode = effectiveSelectedLimits.maxOrderPerNode;
   const minAllowedDelta = Math.max(-maxNode, -maxPos - selectedPos);
   const maxAllowedDelta = Math.min(maxNode, maxPos - selectedPos);
 
@@ -255,6 +281,14 @@ export const TradingView: React.FC<TradingViewProps> = ({
               <span className={state.phase === 'BRIEFING' ? 'badge badge-amber' : 'badge badge-cyan'}>
                 {state.phase === 'BRIEFING' ? 'PHASE 1 // BRIEFING' : 'BLUE ROOM // INVERTED ◄'}
               </span>
+              <span className={state.you.leverage > 1 ? 'badge badge-magenta' : 'badge badge-cyan'}>
+                {state.you.leverage}x LEV
+              </span>
+              {state.you.selectedAugment && (
+                <span className={`badge ${AUGMENT_TIER_STYLE[state.you.selectedAugment.tier].badge}`}>
+                  ✦ {state.you.selectedAugment.nameZh}
+                </span>
+              )}
               {state.timeRemainingSec !== null && (
                 <span className={timerUrgent ? 'badge badge-magenta' : 'badge badge-amber'}>
                   T-{state.timeRemainingSec}s
@@ -555,41 +589,109 @@ export const TradingView: React.FC<TradingViewProps> = ({
             </div>
           )}
 
-          {/* Committed Orders Today */}
-          <div className="panel">
-            <div className="panel-header">
-              <span>LOCKED ORDERS // 今日已锁定指令 ({state.you.committedOrdersToday.length})</span>
-              <span className="text-muted font-mono" style={{ fontSize: 10.5 }}>IRREVERSIBLE · SETTLED AT 09:30</span>
-            </div>
-            {state.you.committedOrdersToday.length === 0 ? (
-              <div className="text-muted">今日尚未提交任何时间线指令。</div>
-            ) : (
-              <div style={{ maxHeight: 185, overflowY: 'auto' }}>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>时间节点</th>
-                      <th>标的</th>
-                      <th>方向 / 股数</th>
-                      <th>状态</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {state.you.committedOrdersToday.map((o) => (
-                      <tr key={o.id}>
-                        <td className="text-cyan">{o.time} (N{o.node})</td>
-                        <td style={{ fontWeight: 700 }}>{o.stockId}</td>
-                        <td style={{ color: o.quantity > 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)', fontWeight: 700 }}>
-                          {o.quantity > 0 ? `买入/平空 +${o.quantity}` : `卖出/做空 ${o.quantity}`}
-                        </td>
-                        <td className="text-amber">等待 09:30 重放结算</td>
-                      </tr>
+          {/* Bottom Main Panel: 2x2 Temporal Pincer Intel during BRIEFING, tabbed Orders / Pincer during TRADING */}
+          {(() => {
+            const showPincer =
+              state.activeForwardBots.length > 0 && (state.phase === 'BRIEFING' || bottomTab === 'pincer');
+            return (
+              <div className="panel">
+                <div className="panel-header">
+                  <span>
+                    {showPincer
+                      ? `⚡ TEMPORAL PINCER // 今日正向时间势力 (24微步 · ${state.activeForwardBots.length} ACTIVE)`
+                      : `LOCKED ORDERS // 今日已锁定指令 (${state.you.committedOrdersToday.length})`}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {state.phase === 'TRADING' && state.activeForwardBots.length > 0 ? (
+                      <>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${bottomTab === 'orders' ? 'btn-primary' : ''}`}
+                          onClick={() => setBottomTab('orders')}
+                        >
+                          已锁指令 ({state.you.committedOrdersToday.length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn btn-sm ${bottomTab === 'pincer' ? 'btn-primary' : ''}`}
+                          onClick={() => setBottomTab('pincer')}
+                        >
+                          ⚡ 正向势力 ({state.activeForwardBots.length})
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-muted font-mono" style={{ fontSize: 10.5 }}>
+                        {showPincer ? 'FORWARD CAUSAL ACTORS · 09:40 → 15:00' : 'IRREVERSIBLE · SETTLED AT 09:30'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {showPincer ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                    {state.activeForwardBots.map((fb) => (
+                      <div
+                        key={fb.id}
+                        className="tenet-stat-cell"
+                        style={{
+                          padding: '8px 10px',
+                          borderTopColor: fb.isPermanent
+                            ? 'rgba(244, 63, 94, 0.65)'
+                            : 'rgba(212, 162, 89, 0.65)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontWeight: 700, fontSize: 12 }}>
+                            {fb.isPermanent ? '🌊 ' : '► '}
+                            {fb.labelZh}
+                          </span>
+                          <span className={`badge ${fb.isPermanent ? 'badge-magenta' : 'badge-amber'}`}>
+                            {fb.isPermanent ? '常驻正反馈' : `${fb.leverage}x · 正向BOT`}
+                          </span>
+                        </div>
+                        <div className="text-secondary" style={{ fontSize: 11, marginTop: 3 }}>
+                          {fb.strategySummary}
+                        </div>
+                        <div className="font-mono text-muted" style={{ fontSize: 10, marginTop: 3 }}>
+                          触发: {fb.triggerHint}
+                          {fb.focusStockIds && fb.focusStockIds.length > 0
+                            ? ` · 关注: ${fb.focusStockIds.join(', ')}`
+                            : ''}
+                        </div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+                ) : state.you.committedOrdersToday.length === 0 ? (
+                  <div className="text-muted">今日尚未提交任何时间线指令。</div>
+                ) : (
+                  <div style={{ maxHeight: 185, overflowY: 'auto' }}>
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>时间节点</th>
+                          <th>标的</th>
+                          <th>方向 / 股数</th>
+                          <th>状态</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {state.you.committedOrdersToday.map((o) => (
+                          <tr key={o.id}>
+                            <td className="text-cyan">{o.time} (N{o.node})</td>
+                            <td style={{ fontWeight: 700 }}>{o.stockId}</td>
+                            <td style={{ color: o.quantity > 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)', fontWeight: 700 }}>
+                              {o.quantity > 0 ? `买入/平空 +${o.quantity}` : `卖出/做空 ${o.quantity}`}
+                            </td>
+                            <td className="text-amber">等待 09:30 重放结算</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            );
+          })()}
         </main>
 
         {/* RIGHT: Briefing or Order Composer */}
@@ -601,41 +703,145 @@ export const TradingView: React.FC<TradingViewProps> = ({
                 <span className="badge badge-amber">15:00 NEXT</span>
               </div>
               <p className="text-secondary" style={{ marginTop: 0 }}>
-                所有参与者刚刚读取了完全相同的今日原始行情。请观察各标的的原始走势与市场冲击敏感度 λ，预判对手会在哪些节点出手！
+                所有参与者刚刚读取了完全相同的今日原始行情。请选定今日杠杆与海克斯策略，观察正向时间势力布局，准备进入 15:00 逆向交易！
               </p>
-              <div style={{ display: 'grid', gap: 6, marginBottom: 14 }}>
-                {state.stocks.map((s) => (
+
+              {/* Daily Random Market Event Banner */}
+              {state.marketEvent && (
+                <div
+                  className="tenet-stat-cell"
+                  style={{
+                    marginBottom: 12,
+                    padding: '9px 11px',
+                    borderTopColor:
+                      state.marketEvent.severity === 'HIGH'
+                        ? 'rgba(244, 63, 94, 0.85)'
+                        : state.marketEvent.severity === 'MODERATE'
+                        ? 'rgba(212, 162, 89, 0.8)'
+                        : 'rgba(56, 189, 248, 0.6)'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: 700, fontSize: 12.5 }}>
+                      ⚡ 今日市场事件：{state.marketEvent.nameZh}
+                    </span>
+                    <span
+                      className={`badge ${
+                        state.marketEvent.severity === 'HIGH'
+                          ? 'badge-magenta'
+                          : state.marketEvent.severity === 'MODERATE'
+                          ? 'badge-amber'
+                          : 'badge-cyan'
+                      }`}
+                    >
+                      {state.marketEvent.badgeText}
+                    </span>
+                  </div>
+                  <div className="text-secondary" style={{ fontSize: 11.5, marginTop: 4 }}>
+                    {state.marketEvent.description}
+                  </div>
+                </div>
+              )}
+
+              {/* Daily Leverage Selector (1x / 2x / 3x / [4x]) */}
+              <div style={{ marginBottom: 12 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: 6
+                  }}
+                >
+                  <span className="font-mono text-cyan" style={{ fontSize: 11, fontWeight: 700 }}>
+                    ⚖️ LEVERAGE // 选择今日杠杆
+                  </span>
+                  <span className="font-mono text-muted" style={{ fontSize: 10.5 }}>
+                    总仓限 ±{state.you.maxGrossPosition} · 日额 {state.you.maxDailyVolume}
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${state.you.maxLeverage}, 1fr)`, gap: 6 }}>
+                  {Array.from({ length: state.you.maxLeverage }, (_, idx) => idx + 1).map((lev) => {
+                    const active = state.you.leverage === lev;
+                    return (
+                      <button
+                        key={lev}
+                        type="button"
+                        className={`btn btn-sm ${active ? (lev >= 3 ? 'btn-magenta' : 'btn-primary') : ''}`}
+                        disabled={state.you.ready || state.you.bankrupt}
+                        onClick={() => {
+                          synth.playClick();
+                          void onBriefingChoice({ leverage: lev });
+                        }}
+                      >
+                        {lev}x {lev === 1 ? '稳健' : lev === 2 ? '进取' : lev === 3 ? '搏命' : '超频'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Daily Hex-Augment 3-Choose-1 */}
+              {state.you.offeredAugments.length > 0 && (
+                <div style={{ marginBottom: 12 }}>
                   <div
-                    key={s.spec.id}
-                    className="tenet-stat-cell"
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      padding: '7px 10px'
+                      marginBottom: 6
                     }}
                   >
-                    <span>
-                      <strong className="text-cyan">{s.spec.ticker}</strong> {s.spec.name}{' '}
-                      <span className="text-muted font-mono">(λ={s.spec.lambda})</span>
+                    <span className="font-mono text-amber" style={{ fontSize: 11, fontWeight: 700 }}>
+                      ✦ HEX AUGMENT // 今日投资策略三选一
                     </span>
-                    <span
-                      className="font-mono"
-                      style={{
-                        color: s.originalIntradayChangePct >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)',
-                        fontWeight: 700
-                      }}
-                    >
-                      {s.openPrice.toFixed(1)} → {s.originalClosePrice.toFixed(1)} ({s.originalIntradayChangePct >= 0 ? '+' : ''}
-                      {s.originalIntradayChangePct.toFixed(1)}%)
+                    <span className={`badge ${AUGMENT_TIER_STYLE[state.you.offeredAugments[0].tier].badge}`}>
+                      {AUGMENT_TIER_STYLE[state.you.offeredAugments[0].tier].label}
                     </span>
                   </div>
-                ))}
-              </div>
-
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    {state.you.offeredAugments.map((aug) => {
+                      const isSelected = state.you.selectedAugment?.id === aug.id;
+                      const tierStyle = AUGMENT_TIER_STYLE[aug.tier];
+                      return (
+                        <button
+                          key={aug.id}
+                          type="button"
+                          disabled={state.you.ready || state.you.bankrupt}
+                          onClick={() => {
+                            synth.playClick();
+                            void onBriefingChoice({ augmentId: aug.id });
+                          }}
+                          style={{
+                            textAlign: 'left',
+                            padding: '8px 10px',
+                            background: isSelected ? 'rgba(56, 189, 248, 0.14)' : 'rgba(8, 12, 18, 0.72)',
+                            border: `1px solid ${isSelected ? tierStyle.border : 'rgba(148, 163, 184, 0.22)'}`,
+                            borderLeftWidth: isSelected ? 3 : 1,
+                            borderRadius: 2,
+                            cursor: state.you.ready ? 'default' : 'pointer',
+                            color: 'inherit'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontWeight: 700, fontSize: 12 }}>
+                              {isSelected ? '◆ ' : '◇ '}
+                              {aug.nameZh}
+                            </span>
+                            <span className={`badge ${tierStyle.badge}`}>{aug.badgeText}</span>
+                          </div>
+                          <div className="text-secondary" style={{ fontSize: 11, marginTop: 3 }}>
+                            {aug.summary}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <button
                 className="btn btn-primary btn-sheen"
-                style={{ width: '100%', padding: '12px 14px', fontSize: 12.5 }}
+                style={{ width: '100%', padding: '12px 14px', fontSize: 12.5, marginTop: 4 }}
                 disabled={submitting || state.you.ready || state.you.bankrupt}
                 onClick={() => void handleLockNode()}
               >

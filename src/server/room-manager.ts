@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
+import { pickDayAugmentTier, rollAugmentChoicesForPlayer } from '../shared/augments.js';
 import {
   BOT_ARCHETYPE_META,
+  DEFAULT_FORWARD_BOT_COUNT,
   INITIAL_CASH,
-  MAX_DAILY_VOLUME,
-  MAX_GROSS_POSITION,
   MAX_TRADING_NODE,
   MIN_TRADING_NODE,
+  RETAIL_HERD_META,
   STOCKS,
   TIME_NODES,
   getDayLabel
@@ -13,12 +14,14 @@ import {
 import {
   classifyPlayerArchetype,
   computeAnomalyTelemetry,
+  getEffectivePortfolioLimits,
   reconstructDay,
   round2,
   validateOrderBatch
 } from '../shared/engine.js';
 import { createRng, generateDayMarket } from '../shared/market-gen.js';
 import type {
+  AugmentSpec,
   BotArchetype,
   CommittedOrder,
   DayReport,
@@ -26,6 +29,7 @@ import type {
   GameListItem,
   GamePhase,
   GeneratedDayMarket,
+  LeverageLevel,
   OpenModeNodeTelemetry,
   OrderInput,
   PlayerGameStateView,
@@ -43,6 +47,9 @@ interface InternalPlayer {
   kind: PlayerKind;
   botArchetype?: BotArchetype;
   botRng?: () => number;
+  leverage: LeverageLevel;
+  offeredAugments: AugmentSpec[];
+  selectedAugment: AugmentSpec | null;
   cash: number;
   bankrupt: boolean;
   ready: boolean;
@@ -137,7 +144,13 @@ export class RoomManager {
       briefingDurationSec: Math.max(0, Math.trunc(opts.config?.briefingDurationSec ?? 12)),
       infoMode: opts.config?.infoMode ?? 'partial',
       seed,
-      maxPlayers: Math.min(12, Math.max(2, Math.trunc(opts.config?.maxPlayers ?? 8)))
+      maxPlayers: Math.min(12, Math.max(2, Math.trunc(opts.config?.maxPlayers ?? 8))),
+      enableForwardBots: opts.config?.enableForwardBots ?? true,
+      enableRetailHerd: opts.config?.enableRetailHerd ?? true,
+      forwardBotCount: Math.min(
+        8,
+        Math.max(0, Math.trunc(opts.config?.forwardBotCount ?? DEFAULT_FORWARD_BOT_COUNT))
+      )
     };
 
     const room: GameRoom = {
@@ -223,6 +236,9 @@ export class RoomManager {
       token,
       name: cleanName,
       kind,
+      leverage: 1,
+      offeredAugments: [],
+      selectedAugment: null,
       cash: INITIAL_CASH,
       bankrupt: false,
       ready: false,
@@ -269,6 +285,9 @@ export class RoomManager {
       kind: 'bot',
       botArchetype: archetype,
       botRng: createRng(botSeed),
+      leverage: 1,
+      offeredAugments: [],
+      selectedAugment: null,
       cash: INITIAL_CASH,
       bankrupt: false,
       ready: true,
@@ -362,7 +381,9 @@ export class RoomManager {
       orders,
       positions: player.positions,
       dailyVolumeUsed: player.dailyVolumeUsed,
-      bankrupt: player.bankrupt
+      bankrupt: player.bankrupt,
+      leverage: player.leverage,
+      augment: player.selectedAugment
     });
     if (!validation.valid) {
       throw new RoomError(400, validation.error);
@@ -398,6 +419,45 @@ export class RoomManager {
       committed,
       state: this.buildPlayerStateView(room, player)
     };
+  }
+
+  public submitBriefingChoice(
+    gameId: string,
+    token: string,
+    choice: { leverage?: number; augmentId?: string }
+  ): PlayerGameStateView {
+    const room = this.getRoom(gameId);
+    const player = this.findPlayerByToken(room, token);
+
+    if (room.phase !== 'BRIEFING') {
+      throw new RoomError(409, `Briefing choices can only be changed during BRIEFING (current: ${room.phase}).`);
+    }
+    if (player.bankrupt) {
+      throw new RoomError(403, 'Bankrupt players cannot modify briefing choices.');
+    }
+
+    if (choice.augmentId !== undefined) {
+      const matched = player.offeredAugments.find((a) => a.id === choice.augmentId);
+      if (!matched) {
+        throw new RoomError(400, `Augment '${choice.augmentId}' is not among today's offered choices.`);
+      }
+      player.selectedAugment = matched;
+    }
+
+    const maxLev: LeverageLevel = player.selectedAugment?.modifiers.unlock4xLeverage ? 4 : 3;
+
+    if (choice.leverage !== undefined) {
+      const lev = Math.trunc(choice.leverage);
+      if (!Number.isFinite(lev) || lev < 1 || lev > maxLev) {
+        throw new RoomError(400, `Leverage must be an integer between 1 and ${maxLev}.`);
+      }
+      player.leverage = lev as LeverageLevel;
+    } else if (player.leverage > maxLev) {
+      player.leverage = maxLev;
+    }
+
+    this.bumpRevision(room);
+    return this.buildPlayerStateView(room, player);
   }
 
   public setReady(gameId: string, token: string): PlayerGameStateView {
@@ -533,12 +593,38 @@ export class RoomManager {
     room.currentDayReport = null;
 
     if (!room.dayMarkets.has(dayIndex)) {
-      room.dayMarkets.set(dayIndex, generateDayMarket(room.seed, dayIndex));
+      const fwdCount = room.config.enableForwardBots === false ? 0 : (room.config.forwardBotCount ?? DEFAULT_FORWARD_BOT_COUNT);
+      room.dayMarkets.set(dayIndex, generateDayMarket(room.seed, dayIndex, fwdCount));
     }
 
+    const tier = pickDayAugmentTier(room.seed, dayIndex, room.config.totalDays);
+
+    let seatIdx = 0;
     for (const p of room.players.values()) {
       p.positions = emptyPositions();
       p.dailyVolumeUsed = 0;
+      p.offeredAugments = rollAugmentChoicesForPlayer(room.seed, dayIndex, `seat_${seatIdx}_${p.name}`, tier);
+      seatIdx += 1;
+      p.selectedAugment = p.offeredAugments[0] ?? null;
+      p.leverage = 1;
+
+      if (p.kind === 'bot' && !p.bankrupt) {
+        const rng = p.botRng ?? Math.random;
+        // Bot picks an augment and leverage aligned with its archetype
+        if (p.offeredAugments.length > 0) {
+          p.selectedAugment = p.offeredAugments[Math.floor(rng() * p.offeredAugments.length)];
+        }
+        const arch = p.botArchetype ?? 'arbitrageur';
+        const maxLev: LeverageLevel = p.selectedAugment?.modifiers.unlock4xLeverage ? 4 : 3;
+        if (arch === 'hedger' || arch === 'arbitrageur') {
+          p.leverage = rng() < 0.7 ? 1 : 2;
+        } else if (arch === 'manipulator' || arch === 'chaos_gambler' || arch === 'dawn_ambusher') {
+          p.leverage = (Math.min(maxLev, rng() < 0.5 ? 2 : 3) as LeverageLevel);
+        } else {
+          p.leverage = rng() < 0.45 ? 1 : 2;
+        }
+      }
+
       p.ready = p.kind === 'bot' || p.bankrupt;
     }
 
@@ -581,22 +667,31 @@ export class RoomManager {
 
     const market = room.dayMarkets.get(room.dayIndex)!;
     const originalPricesByStock: Record<string, number[]> = {};
+    const substepPricesByStock: Record<string, number[]> = {};
     for (const stock of STOCKS) {
       originalPricesByStock[stock.id] = market.stocks[stock.id].prices;
+      substepPricesByStock[stock.id] = market.stocks[stock.id].substepPrices;
     }
 
     const report = reconstructDay({
       dayIndex: room.dayIndex,
       calendarLabel: getDayLabel(room.dayIndex, room.config.totalDays),
       originalPricesByStock,
+      substepPricesByStock,
       orders: room.currentDayOrders,
       players: Array.from(room.players.values()).map((p) => ({
         id: p.id,
         name: p.name,
         kind: p.kind,
         cash: p.cash,
-        bankrupt: p.bankrupt
-      }))
+        bankrupt: p.bankrupt,
+        leverage: p.leverage,
+        augment: p.selectedAugment
+      })),
+      forwardBots: room.config.enableForwardBots === false ? [] : market.forwardBots,
+      enableRetailHerd: room.config.enableRetailHerd !== false,
+      seed: room.seed,
+      marketEvent: market.marketEvent
     });
 
     for (const summary of report.playerSummaries) {
@@ -720,7 +815,9 @@ export class RoomManager {
           orders,
           positions: bot.positions,
           dailyVolumeUsed: bot.dailyVolumeUsed,
-          bankrupt: bot.bankrupt
+          bankrupt: bot.bankrupt,
+          leverage: bot.leverage,
+          augment: bot.selectedAugment
         });
         if (validation.valid) {
           const nodeTime = TIME_NODES[room.currentNode].time;
@@ -830,6 +927,8 @@ export class RoomManager {
       name: p.name,
       kind: p.kind,
       botArchetype: p.botArchetype,
+      leverage: p.leverage,
+      selectedAugment: p.selectedAugment,
       cash: round2(p.cash),
       bankrupt: p.bankrupt,
       ready: p.ready,
@@ -864,7 +963,7 @@ export class RoomManager {
         : ['add_bot', 'wait'];
     }
     if (room.phase === 'BRIEFING') {
-      return !player.ready && !player.bankrupt ? ['ready'] : ['wait'];
+      return !player.ready && !player.bankrupt ? ['briefing_choice', 'ready'] : ['wait'];
     }
     if (room.phase === 'TRADING') {
       return !player.ready && !player.bankrupt ? ['submit_orders', 'ready'] : ['wait'];
@@ -895,13 +994,23 @@ export class RoomManager {
       let openTelemetry: OpenModeNodeTelemetry[] | null = null;
 
       if (room.phase === 'TRADING' && room.config.infoMode !== 'hidden') {
+        const stealthPlayerIds = new Set<string>();
+        for (const other of room.players.values()) {
+          if (other.id !== player.id && other.selectedAugment?.modifiers.darkPoolStealth) {
+            stealthPlayerIds.add(other.id);
+          }
+        }
         anomaly = computeAnomalyTelemetry(
           spec,
           openPrice,
           room.currentDayOrders,
           room.currentNode,
           room.seed,
-          room.dayIndex
+          room.dayIndex,
+          {
+            stealthPlayerIds,
+            zeroJitter: Boolean(player.selectedAugment?.modifiers.zeroTelemetryJitter)
+          }
         );
       }
 
@@ -945,6 +1054,16 @@ export class RoomManager {
       };
     });
 
+    const activeForwardBots = market
+      ? [
+          ...(room.config.enableForwardBots === false ? [] : market.forwardBots),
+          ...(room.config.enableRetailHerd !== false ? [RETAIL_HERD_META] : [])
+        ]
+      : [];
+
+    const portfolioLimits = getEffectivePortfolioLimits(player.leverage, player.selectedAugment);
+    const maxLeverage = player.selectedAugment?.modifiers.unlock4xLeverage ? 4 : 3;
+
     return {
       gameId: room.gameId,
       gameName: room.name,
@@ -964,19 +1083,25 @@ export class RoomManager {
         id: player.id,
         name: player.name,
         kind: player.kind,
+        leverage: player.leverage,
+        maxLeverage,
+        offeredAugments: player.offeredAugments,
+        selectedAugment: player.selectedAugment,
         cash: round2(player.cash),
         bankrupt: player.bankrupt,
         ready: player.ready,
         isHost: player.isHost,
         positions: { ...player.positions },
         grossPosition,
-        maxGrossPosition: MAX_GROSS_POSITION,
+        maxGrossPosition: portfolioLimits.maxGrossPosition,
         dailyVolumeUsed: player.dailyVolumeUsed,
-        maxDailyVolume: MAX_DAILY_VOLUME,
+        maxDailyVolume: portfolioLimits.maxDailyVolume,
         committedOrdersToday: yourOrdersToday
       },
       players: Array.from(room.players.values()).map((p) => this.toPublicPlayer(p)),
       stocks,
+      activeForwardBots,
+      marketEvent: market?.marketEvent ?? null,
       currentDayReport: room.currentDayReport,
       pastDays: room.pastDays,
       finalRankings: room.finalRankings,

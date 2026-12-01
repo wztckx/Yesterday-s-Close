@@ -1,5 +1,12 @@
-import { STOCKS, TIME_NODES } from './constants.js';
-import type { GeneratedDayMarket, GeneratedStockDay, StockSpec } from './types.js';
+import {
+  ALL_FORWARD_BOT_ARCHETYPES,
+  DEFAULT_FORWARD_BOT_COUNT,
+  FORWARD_BOT_META,
+  MAX_SUBSTEP,
+  STOCKS
+} from './constants.js';
+import { selectDailyMarketEvent } from './market-events.js';
+import type { ForwardBotBriefing, GeneratedDayMarket, GeneratedStockDay, StockSpec } from './types.js';
 
 export function createRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -86,17 +93,22 @@ function generateStockCurve(
   const template = PATTERN_TEMPLATES[pattern];
   const amplitude = stock.volatility * (0.85 + rng() * 0.45);
 
-  const prices: number[] = [openPrice];
-  const nodeCount = TIME_NODES.length - 1; // 12
+  const substepPrices: number[] = [openPrice];
 
   let cumulativeNoise = 0;
-  for (let t = 1; t <= nodeCount; t++) {
-    const u = t / nodeCount;
+  for (let s = 1; s <= MAX_SUBSTEP; s++) {
+    const u = s / MAX_SUBSTEP;
     const structural = template.shape(u) * amplitude;
-    const stepNoise = (rng() - 0.5) * stock.volatility * 0.24;
-    cumulativeNoise = cumulativeNoise * 0.65 + stepNoise;
+    const stepNoise = (rng() - 0.5) * stock.volatility * 0.17;
+    cumulativeNoise = cumulativeNoise * 0.72 + stepNoise;
     const raw = openPrice * (1 + structural + cumulativeNoise);
-    prices.push(round2(Math.max(10.0, raw)));
+    substepPrices.push(round2(Math.max(10.0, raw)));
+  }
+
+  // Extract the 13 reverse-time anchor+trading nodes (even substeps 0, 2, 4, ..., 24)
+  const prices: number[] = [];
+  for (let s = 0; s <= MAX_SUBSTEP; s += 2) {
+    prices.push(substepPrices[s]);
   }
 
   const closePrice = prices[prices.length - 1];
@@ -105,13 +117,61 @@ function generateStockCurve(
   return {
     stockId: stock.id,
     prices,
+    substepPrices,
     pattern,
     headlineZh: template.headlineZh(pct),
     headlineEn: template.headlineEn(pct)
   };
 }
 
-export function generateDayMarket(seed: number, dayIndex: number): GeneratedDayMarket {
+export function selectDailyForwardBots(
+  seed: number,
+  dayIndex: number,
+  count: number = DEFAULT_FORWARD_BOT_COUNT
+): ForwardBotBriefing[] {
+  const fwdSeed = (seed ^ Math.imul(dayIndex + 17, 0x7feb352d)) >>> 0;
+  const rng = createRng(fwdSeed);
+
+  const pool = [...ALL_FORWARD_BOT_ARCHETYPES];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  const clampedCount = Math.max(0, Math.min(pool.length, Math.trunc(count)));
+  const selected = pool.slice(0, clampedCount);
+
+  return selected.map((arch, idx) => {
+    const meta = FORWARD_BOT_META[arch];
+    let focusStockIds: string[] | undefined;
+    if (arch === 'fwd_vwap_whale') {
+      const s1 = STOCKS[Math.floor(rng() * STOCKS.length)].id;
+      const s2 = STOCKS[(STOCKS.findIndex((s) => s.id === s1) + 1 + Math.floor(rng() * (STOCKS.length - 1))) % STOCKS.length].id;
+      focusStockIds = [s1, s2];
+    } else if (arch === 'fwd_squeezer') {
+      focusStockIds = STOCKS.filter((s) => s.liquidityTier === 'LOW' || s.liquidityTier === 'MEDIUM_LOW').map((s) => s.id);
+    }
+
+    return {
+      id: `fwd_${dayIndex}_${idx}_${arch}`,
+      name: meta.name,
+      archetype: arch,
+      labelZh: meta.labelZh,
+      labelEn: meta.labelEn,
+      strategySummary: meta.strategySummary,
+      triggerHint: meta.triggerHint,
+      focusStockIds,
+      leverage: meta.defaultLeverage,
+      isPermanent: false
+    };
+  });
+}
+
+export function generateDayMarket(
+  seed: number,
+  dayIndex: number,
+  forwardBotCount: number = DEFAULT_FORWARD_BOT_COUNT
+): GeneratedDayMarket {
   const daySeed = (seed ^ Math.imul(dayIndex + 1, 0x9e3779b1)) >>> 0;
   const rng = createRng(daySeed);
 
@@ -136,8 +196,13 @@ export function generateDayMarket(seed: number, dayIndex: number): GeneratedDayM
     stocks[stock.id] = generateStockCurve(stock, pattern, rng);
   });
 
+  const forwardBots = selectDailyForwardBots(seed, dayIndex, forwardBotCount);
+  const marketEvent = selectDailyMarketEvent(seed, dayIndex);
+
   return {
     dayIndex,
-    stocks
+    stocks,
+    forwardBots,
+    marketEvent
   };
 }

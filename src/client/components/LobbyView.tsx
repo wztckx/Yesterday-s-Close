@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BOT_ARCHETYPE_META } from '../../shared/constants.js';
+import { ALL_REVERSE_BOT_ARCHETYPES, BOT_ARCHETYPE_META } from '../../shared/constants.js';
 import type {
   BotArchetype,
   GameListItem,
@@ -31,21 +31,31 @@ interface LobbyViewProps {
   onOpenRulesModal: () => void;
 }
 
-const ARCHETYPES: BotArchetype[] = [
-  'arbitrageur',
-  'contrarian',
-  'manipulator',
-  'late_mover',
-  'hedger'
-];
+const ARCHETYPES: BotArchetype[] = [...ALL_REVERSE_BOT_ARCHETYPES];
 
 const ARCHETYPE_GLYPH: Record<BotArchetype, { glyph: string; color: string }> = {
   arbitrageur: { glyph: '◈', color: 'var(--cyan-bright)' },
   contrarian: { glyph: '⇄', color: 'var(--magenta-bright)' },
   manipulator: { glyph: '⚡', color: 'var(--amber-bright)' },
   late_mover: { glyph: '⧗', color: 'var(--emerald-bright)' },
-  hedger: { glyph: '⛨', color: 'var(--text-secondary)' }
+  hedger: { glyph: '⛨', color: 'var(--text-secondary)' },
+  momentum_chaser: { glyph: '↗', color: 'var(--emerald-bright)' },
+  panic_harvester: { glyph: '▼', color: 'var(--magenta-bright)' },
+  volatility_sniper: { glyph: '◎', color: 'var(--amber-bright)' },
+  shadow_mimic: { glyph: '◐', color: 'var(--cyan-bright)' },
+  dawn_ambusher: { glyph: '☀', color: 'var(--amber-bright)' },
+  close_scalper: { glyph: '☾', color: 'var(--cyan-bright)' },
+  chaos_gambler: { glyph: '⚄', color: 'var(--magenta-bright)' }
 };
+
+function pickRandomDistinctBots(count: number): BotArchetype[] {
+  const pool = [...ALL_REVERSE_BOT_ARCHETYPES];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
 
 export const LobbyView: React.FC<LobbyViewProps> = ({
   state,
@@ -99,7 +109,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         totalDays,
         nodeDurationSec,
         infoMode,
-        autoBots: fillBotsOnCreate ? ['arbitrageur', 'contrarian', 'manipulator', 'late_mover'] : []
+        autoBots: fillBotsOnCreate ? pickRandomDistinctBots(4) : []
       });
     } finally {
       setBusy(false);

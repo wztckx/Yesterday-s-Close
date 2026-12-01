@@ -48,6 +48,16 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
 
   const lastCrossedNodeRef = useRef<number>(0);
   const replayNode = Math.min(12, Math.floor(replayProgress));
+  const selectedStockReport = useMemo(() => {
+    return report?.stocks.find((s) => s.stockId === selectedStockId) ?? report?.stocks[0];
+  }, [report, selectedStockId]);
+  const activeFrameIdx = selectedStockReport
+    ? Math.min(
+        selectedStockReport.frames.length - 1,
+        Math.floor((replayProgress / 12) * Math.max(1, selectedStockReport.frames.length - 1))
+      )
+    : 0;
+  const activeFrame = selectedStockReport?.frames[activeFrameIdx];
 
   // Reset replay when entering a new day settlement
   useEffect(() => {
@@ -100,10 +110,6 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
   }, [playing, speed2x, report, selectedStockId, state.you.id]);
-
-  const selectedStockReport = useMemo(() => {
-    return report?.stocks.find((s) => s.stockId === selectedStockId) ?? report?.stocks[0];
-  }, [report, selectedStockId]);
 
   if (!report || !selectedStockReport) {
     return (
@@ -177,7 +183,7 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-amber">{report.calendarLabel}</span>
-            <span className="badge badge-magenta">FORWARD CAUSALITY ► {selectedStockReport.frames[replayNode]?.time}</span>
+            <span className="badge badge-magenta">FORWARD CAUSALITY ► {activeFrame?.time}</span>
           </div>
         </div>
 
@@ -209,7 +215,7 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
       <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: 14, marginBottom: 14 }}>
         <div className="panel-ornate">
           <div className="panel-header">
-            <span>CAUSALITY REPLAY // 正向因果重放 ({selectedStockReport.frames[replayNode]?.time})</span>
+            <span>CAUSALITY REPLAY // 正向因果重放 ({activeFrame?.time})</span>
             <div style={{ display: 'flex', gap: 6 }}>
               <button className="btn btn-sm" onClick={() => setPlaying((p) => !p)}>
                 {playing ? '⏸ PAUSE' : '▶ PLAY'}
@@ -279,7 +285,7 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
             <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(244, 63, 94, 0.55)' }}>
               <div className="label">改写中现价</div>
               <div className="font-mono text-magenta" style={{ fontWeight: 700 }}>
-                ¥{selectedStockReport.frames[replayNode]?.rewrittenPrice.toFixed(2)}
+                ¥{activeFrame?.rewrittenPrice.toFixed(2)}
               </div>
             </div>
             <div className="tenet-stat-cell">
@@ -491,8 +497,16 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                 .map((s) => (
                   <tr key={s.playerId}>
                     <td style={{ fontWeight: 700 }}>
-                      {s.name} {s.playerId === state.you.id && <span className="badge badge-cyan">YOU</span>}
+                      {s.name}{' '}
+                      <span className="badge badge-amber">{s.leverage ?? 1}x</span>{' '}
+                      {s.augmentNameZh && <span className="badge badge-cyan">✦ {s.augmentNameZh}</span>}{' '}
+                      {s.playerId === state.you.id && <span className="badge badge-cyan">YOU</span>}
                       {s.bankrupt && <span className="badge badge-magenta">破产</span>}
+                      {s.augmentBonusPnl !== 0 && (
+                        <div className="font-mono text-amber" style={{ fontSize: 10, marginTop: 2 }}>
+                          海克斯修正: {s.augmentBonusPnl >= 0 ? '+' : ''}¥{s.augmentBonusPnl.toFixed(0)}
+                        </div>
+                      )}
                     </td>
                     <td className="text-secondary">
                       {s.expectedPnl >= 0 ? '+' : ''}¥{s.expectedPnl.toFixed(0)}
@@ -510,6 +524,47 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                 ))}
             </tbody>
           </table>
+
+          {report.forwardSummaries && report.forwardSummaries.length > 0 && (
+            <div style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid rgba(212, 162, 89, 0.25)' }}>
+              <div className="font-mono text-amber" style={{ fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
+                ⚡ FORWARD PINCER REPORT // 正向时间势力与背景股民战报
+              </div>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>正向势力</th>
+                    <th>杠杆</th>
+                    <th>微步成交</th>
+                    <th>总成交量</th>
+                    <th>净流向</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.forwardSummaries.map((f) => (
+                    <tr key={f.actorId}>
+                      <td style={{ fontWeight: 700 }}>
+                        {f.actorKind === 'retail_herd' ? '🌊 ' : '► '}
+                        {f.name}
+                      </td>
+                      <td className="font-mono text-amber">{f.leverage}x</td>
+                      <td className="font-mono">{f.tradeCount}</td>
+                      <td className="font-mono">{f.grossVolume}</td>
+                      <td
+                        className="font-mono"
+                        style={{
+                          fontWeight: 700,
+                          color: f.netVolume >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)'
+                        }}
+                      >
+                        {f.netVolume >= 0 ? `+${f.netVolume}` : f.netVolume}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         <div className="panel-ornate">
@@ -522,9 +577,15 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                 value={playerFilter}
                 onChange={(e) => setPlayerFilter(e.target.value)}
               >
-                <option value="ALL">全部玩家</option>
+                <option value="ALL">全部参与者</option>
                 {report.playerSummaries.map((p) => (
-                  <option key={p.playerId} value={p.playerId}>{p.name}</option>
+                  <option key={p.playerId} value={p.playerId}>[逆向] {p.name}</option>
+                ))}
+                {(report.forwardSummaries ?? []).map((f) => (
+                  <option key={f.actorId} value={f.actorId}>
+                    {f.actorKind === 'retail_herd' ? '[背景股民] ' : '[正向BOT] '}
+                    {f.name}
+                  </option>
                 ))}
               </select>
               <select
