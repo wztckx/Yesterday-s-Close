@@ -9,7 +9,7 @@ import type {
 } from '../../shared/types.js';
 import { synth } from '../audio/synth.js';
 import { ChartCanvas } from './ChartCanvas.js';
-import { ChronoGyro3D } from './ChronoGyro3D.js';
+import { ChronoHourglassSVG } from './ChronoHourglassSVG.js';
 
 interface TradingViewProps {
   state: PlayerGameStateView;
@@ -243,10 +243,10 @@ export const TradingView: React.FC<TradingViewProps> = ({
       {/* Top Chrono HUD (Blue Room Tactical Chronometer) */}
       <header className="chrono-hud">
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <ChronoGyro3D
+          <ChronoHourglassSVG
             mode="inverted"
             disturbance={selectedDistScore}
-            size={46}
+            size={48}
             interactive
           />
           <div>

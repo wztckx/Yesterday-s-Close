@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChronoHourglass3D, type HourglassMode } from './ChronoHourglass3D.js';
+import { ChronoHourglassSVG, type HourglassSvgMode } from './ChronoHourglassSVG.js';
 
 interface EmblemProps {
   size?: number;
@@ -149,7 +149,7 @@ export const DossierHeaderCrest: React.FC<{
   title: string;
   subtitleZh: string;
   kicker?: string;
-  hourglassMode?: HourglassMode;
+  hourglassMode?: HourglassSvgMode;
 }> = ({ title, subtitleZh, kicker, hourglassMode = 'pincer' }) => (
   <div className="dossier-crest">
     {/* Left Curved Time-Forward Blue Arc (Left -> Right into Turnstile) */}
@@ -176,7 +176,7 @@ export const DossierHeaderCrest: React.FC<{
     {/* Center Three.js 3D Astronomical Clock & Flowing Hourglass + Serif Title */}
     <div className="crest-center">
       <div className="crest-hourglass-badge">
-        <ChronoHourglass3D mode={hourglassMode} size={74} interactive />
+        <ChronoHourglassSVG mode={hourglassMode} size={76} variant="crest" interactive />
       </div>
       {kicker && <div className="crest-kicker">{kicker}</div>}
       <h1 className="dossier-title">{title}</h1>

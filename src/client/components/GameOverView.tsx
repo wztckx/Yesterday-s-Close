@@ -7,7 +7,7 @@ import {
   DossierHeaderCrest,
   ShatteredHourglassEmblem
 } from './ChronoEmblems.js';
-import { ChronoGyro3D } from './ChronoGyro3D.js';
+import { ChronoHourglassSVG } from './ChronoHourglassSVG.js';
 import { TiltCard3D } from './TiltCard3D.js';
 
 interface GameOverViewProps {
@@ -206,7 +206,7 @@ export const GameOverView: React.FC<GameOverViewProps> = ({ state, onReturnToLob
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <ChronoGyro3D mode="brass" disturbance={0.1} size={58} interactive />
+          <ChronoHourglassSVG mode="brass" disturbance={0.1} size={60} interactive />
           <div>
             <span className="badge badge-amber">TEMPORAL PINCER COMPLETE // 闭环归档</span>
             <div className="text-secondary font-mono" style={{ fontSize: 12, marginTop: 4 }}>

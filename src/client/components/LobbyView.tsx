@@ -7,8 +7,9 @@ import type {
   PlayerGameStateView
 } from '../../shared/types.js';
 import { synth } from '../audio/synth.js';
-import { ChronoGyro3D } from './ChronoGyro3D.js';
+import { ChronoHourglassSVG } from './ChronoHourglassSVG.js';
 import { DossierHeaderCrest } from './ChronoEmblems.js';
+import { LobbyClosingBellConsole } from './LobbyClosingBellConsole.js';
 import { TiltCard3D } from './TiltCard3D.js';
 
 interface LobbyViewProps {
@@ -185,12 +186,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               padding: '2px 10px'
             }}
           >
-            <ChronoGyro3D mode="pincer" disturbance={0.18} size={126} interactive />
+            <ChronoHourglassSVG mode="pincer" disturbance={0.22} size={134} variant="ornate" interactive />
             <div
               className="font-mono text-muted"
               style={{ fontSize: 9.5, letterSpacing: '0.16em', marginTop: 4 }}
             >
-              TURNSTILE CORE · 3D
+              CHRONO HOURGLASS · PINCER
             </div>
           </div>
         </div>
@@ -380,6 +381,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </div>
             </div>
 
+            {/* 14:00 -> 15:00 Live Closing Bell Clock-Lock & Synced K-Line Terminal */}
+            <LobbyClosingBellConsole
+              canLaunch={state.you.isHost && state.players.length >= 2}
+              isHost={state.you.isHost}
+              playerCount={state.players.length}
+              onLaunch={onStartGame}
+            />
+
             <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
               {/* Players Roster */}
               <div>
@@ -493,19 +502,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 >
                   <div className="text-secondary" style={{ fontSize: 11.5 }}>
                     {state.players.length < 2
-                      ? '至少需要 2 名玩家才可开启时间跃迁。'
+                      ? '至少需要 2 名玩家才可启动 15:00 收盘落锁。'
                       : state.you.isHost
-                      ? '所有玩家就位。随时可启动 15:00 逆时交易！'
-                      : '等待房主启动时间跃迁…'}
+                      ? '所有玩家就位。请长按上方时钟加速至 15:00 收盘以合门开局。'
+                      : '等待房主长按时钟加速至 15:00 收盘…'}
                   </div>
-                  <button
-                    className="btn btn-primary btn-sheen"
-                    style={{ padding: '10px 18px', fontSize: 12.5 }}
-                    disabled={!state.you.isHost || state.players.length < 2}
-                    onClick={() => { synth.playNodeLock(); void onStartGame(); }}
-                  >
-                    ◄ INITIATE JUMP // 开启对局
-                  </button>
+                  <span className="badge badge-cyan" style={{ whiteSpace: 'nowrap' }}>
+                    ↻ HOLD CLOCK TO 15:00
+                  </span>
                 </div>
               </div>
             </div>

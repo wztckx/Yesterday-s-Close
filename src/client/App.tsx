@@ -8,7 +8,7 @@ import { LobbyView } from './components/LobbyView.js';
 import { RulesModal } from './components/RulesModal.js';
 import { SettlementView } from './components/SettlementView.js';
 import { TradingView } from './components/TradingView.js';
-import { TurnstileDoor3D } from './components/TurnstileDoor3D.js';
+import { ChronoTurnstileLock } from './components/ChronoTurnstileLock.js';
 
 interface StoredSession {
   gameId: string;
@@ -363,7 +363,7 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      <TurnstileDoor3D phase={gameState?.phase} />
+      <ChronoTurnstileLock phase={gameState?.phase} />
     </div>
   );
 };

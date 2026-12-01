@@ -1143,7 +1143,7 @@ input[type='range'].chrono-slider:disabled::-webkit-slider-thumb {
 }
 
 /* Ensure all normal app content sits cleanly above the fullscreen ExchangeBackdrop */
-.crt-shell > *:not(.exchange-backdrop):not(.turnstile-overlay):not(.turnstile-door-overlay) {
+.crt-shell > *:not(.exchange-backdrop):not(.turnstile-overlay):not(.turnstile-door-overlay):not(.chrono-lock-overlay) {
   position: relative;
   z-index: 2;
 }
@@ -1374,4 +1374,950 @@ input[type='range'].chrono-slider:disabled::-webkit-slider-thumb {
   10% { opacity: 1; }
   78% { opacity: 1; }
   100% { opacity: 0; }
+}
+
+/* ==========================================================================
+   Restrained Precision Drafting — Chrono-Turnstile Lock Transition
+   ========================================================================== */
+
+.chrono-lock-overlay {
+  --cl-accent: #38bdf8;
+  --cl-accent-soft: rgba(56, 189, 248, 0.24);
+  --cl-metal: #cbd5e1;
+  --cl-metal-dim: rgba(203, 213, 225, 0.34);
+  --ts-duration: 1680ms;
+  position: fixed;
+  inset: 0;
+  z-index: 620;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at center, rgba(7, 11, 17, 0.34), rgba(4, 7, 11, 0.62) 78%);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: chrono-lock-fade var(--ts-duration) ease-in-out forwards;
+}
+
+.chrono-lock-blue {
+  --cl-accent: #38bdf8;
+  --cl-accent-soft: rgba(56, 189, 248, 0.22);
+}
+
+.chrono-lock-red {
+  --cl-accent: #f43f5e;
+  --cl-accent-soft: rgba(244, 63, 94, 0.22);
+}
+
+.chrono-lock-brass {
+  --cl-accent: #d4a259;
+  --cl-accent-soft: rgba(212, 162, 89, 0.22);
+}
+
+/* Full-Viewport Architectural Curved Turnstile Gate Backdrop */
+.cl-gate-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.cl-gate-rail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 34px;
+  z-index: 3;
+  background: linear-gradient(180deg, rgba(6, 9, 14, 0.94), rgba(14, 20, 29, 0.72));
+  border-bottom: 1px solid rgba(203, 213, 225, 0.24);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.cl-gate-rail-top {
+  top: 0;
+  border-bottom-left-radius: 50% 14px;
+  border-bottom-right-radius: 50% 14px;
+}
+
+.cl-gate-rail-bottom {
+  bottom: 0;
+  border-bottom: none;
+  border-top: 1px solid rgba(203, 213, 225, 0.24);
+  background: linear-gradient(0deg, rgba(6, 9, 14, 0.94), rgba(14, 20, 29, 0.72));
+  border-top-left-radius: 50% 14px;
+  border-top-right-radius: 50% 14px;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.cl-gate-jamb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(28px, 4.5vw, 68px);
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(5, 8, 13, 0.95), rgba(16, 23, 34, 0.85));
+}
+
+.cl-gate-jamb-left {
+  left: 0;
+  border-right: 1px solid rgba(203, 213, 225, 0.26);
+  box-shadow: 12px 0 36px rgba(0, 0, 0, 0.65);
+}
+
+.cl-gate-jamb-right {
+  right: 0;
+  background: linear-gradient(270deg, rgba(5, 8, 13, 0.95), rgba(16, 23, 34, 0.85));
+  border-left: 1px solid rgba(203, 213, 225, 0.26);
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+}
+
+/* Cylindrical Curved Turnstile Door Leaf (5 vertical curved steel facets) */
+.cl-curved-door {
+  position: absolute;
+  top: 22px;
+  bottom: 22px;
+  left: 0;
+  width: 100%;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1.05fr 1.15fr 1.3fr 1.15fr 1.05fr;
+  background: linear-gradient(
+    90deg,
+    rgba(7, 11, 17, 0.96) 0%,
+    rgba(22, 31, 44, 0.94) 24%,
+    rgba(36, 48, 66, 0.92) 50%,
+    rgba(22, 31, 44, 0.94) 76%,
+    rgba(7, 11, 17, 0.96) 100%
+  );
+  box-shadow:
+    inset 0 26px 40px rgba(0, 0, 0, 0.55),
+    inset 0 -26px 40px rgba(0, 0, 0, 0.55),
+    0 0 55px rgba(0, 0, 0, 0.85);
+  will-change: transform;
+}
+
+.cl-door-panel {
+  position: relative;
+  height: 100%;
+  border-right: 1px solid rgba(203, 213, 225, 0.14);
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+.cl-door-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 22%, rgba(255, 255, 255, 0.05) 50%, transparent 78%, rgba(0, 0, 0, 0.34));
+}
+
+.cl-door-panel-3 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cl-door-viewport-slit {
+  width: 24%;
+  height: 76%;
+  border: 1px solid rgba(203, 213, 225, 0.24);
+  background: linear-gradient(
+    180deg,
+    rgba(8, 12, 18, 0.72),
+    var(--cl-accent-soft) 50%,
+    rgba(8, 12, 18, 0.72)
+  );
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.65);
+}
+
+.cl-door-leading-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, rgba(203, 213, 225, 0.18), var(--cl-accent), rgba(203, 213, 225, 0.18));
+  box-shadow: 0 0 18px var(--cl-accent-soft);
+}
+
+.chrono-lock-stage {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.chrono-lock-svg {
+  overflow: visible;
+  filter: drop-shadow(0 12px 34px rgba(0, 0, 0, 0.72));
+}
+
+.cl-lock-socket {
+  fill: rgba(8, 12, 18, 0.85);
+  stroke: var(--cl-accent);
+  stroke-width: 1.2;
+}
+
+.cl-ring-outer {
+  stroke: rgba(203, 213, 225, 0.16);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.cl-ring-fine {
+  stroke: rgba(203, 213, 225, 0.32);
+  stroke-width: 1;
+}
+
+.cl-axis-tick {
+  stroke: var(--cl-accent);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.cl-chamber-red {
+  stroke: rgba(244, 63, 94, 0.28);
+  stroke-width: 2;
+}
+
+.cl-chamber-blue {
+  stroke: rgba(56, 189, 248, 0.28);
+  stroke-width: 2;
+}
+
+.cl-tick-major {
+  stroke: rgba(226, 232, 240, 0.65);
+  stroke-width: 1.25;
+}
+
+.cl-tick-minor {
+  stroke: rgba(148, 163, 184, 0.32);
+  stroke-width: 0.8;
+}
+
+.cl-dial-label {
+  fill: rgba(203, 213, 225, 0.62);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+}
+
+.cl-ratchet-ring {
+  stroke: var(--cl-accent-soft);
+  stroke-width: 1;
+  stroke-dasharray: 6 6;
+}
+
+.cl-hub-ring {
+  stroke: rgba(203, 213, 225, 0.35);
+  stroke-width: 1;
+  fill: rgba(8, 12, 18, 0.55);
+}
+
+.cl-shutter-fill {
+  fill: rgba(15, 23, 34, 0.72);
+  stroke: rgba(203, 213, 225, 0.18);
+  stroke-width: 1;
+}
+
+.cl-shutter-edge {
+  stroke: var(--cl-accent);
+  stroke-width: 1.4;
+  opacity: 0.7;
+}
+
+.cl-bolt-shaft {
+  stroke: var(--cl-metal);
+  stroke-width: 1.8;
+}
+
+.cl-bolt-tip {
+  fill: var(--cl-accent);
+}
+
+.cl-bolt-pawl {
+  fill: rgba(15, 23, 34, 0.9);
+  stroke: var(--cl-metal);
+  stroke-width: 1.1;
+}
+
+.cl-bolt-tail {
+  fill: rgba(8, 12, 18, 0.9);
+  stroke: var(--cl-metal);
+  stroke-width: 1.3;
+}
+
+.cl-spindle-outer {
+  fill: #0b1018;
+  stroke: var(--cl-metal);
+  stroke-width: 1.4;
+}
+
+.cl-spindle-core {
+  fill: var(--cl-accent);
+}
+
+.cl-bolt-rotor,
+.cl-door-shutter-a,
+.cl-door-shutter-b {
+  transform-box: view-box;
+  transform-origin: 160px 160px;
+}
+
+/* Mode 1: Clockwise heavy seal (curved door sweeps right->left to wall off terminal, bolt locks at 90deg) */
+.chrono-mode-close-cw .cl-curved-door {
+  animation: cl-door-cw-close var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-close-cw .cl-bolt-rotor {
+  animation: cl-bolt-cw-seal var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-close-cw .cl-door-shutter-a,
+.chrono-mode-close-cw .cl-door-shutter-b {
+  animation: cl-shutter-cw-close var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+/* Mode 2: Counter-clockwise unlock (bolt unscrews CCW, curved door sweeps left->right to reveal Blue Room) */
+.chrono-mode-open-ccw .cl-curved-door {
+  animation: cl-door-ccw-open var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-open-ccw .cl-bolt-rotor {
+  animation: cl-bolt-ccw-open var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-open-ccw .cl-door-shutter-a,
+.chrono-mode-open-ccw .cl-door-shutter-b {
+  animation: cl-shutter-ccw-open var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+/* Mode 3: Full cycle — CW heavy door seal -> lock pause -> CCW reverse open */
+.chrono-mode-seal-then-open-ccw .cl-curved-door {
+  animation: cl-door-cycle var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-seal-then-open-ccw .cl-bolt-rotor {
+  animation: cl-bolt-cycle var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-seal-then-open-ccw .cl-door-shutter-a,
+.chrono-mode-seal-then-open-ccw .cl-door-shutter-b {
+  animation: cl-shutter-cycle var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+/* Mode 4: CW forward causality resume */
+.chrono-mode-flip-cw .cl-curved-door {
+  animation: cl-door-cw-flip var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-flip-cw .cl-bolt-rotor {
+  animation: cl-bolt-cw-flip var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.chrono-mode-flip-cw .cl-door-shutter-a,
+.chrono-mode-flip-cw .cl-door-shutter-b {
+  animation: cl-shutter-cw-flip var(--ts-duration) cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+@keyframes chrono-lock-fade {
+  0% { opacity: 0; }
+  8% { opacity: 1; }
+  84% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes cl-door-cw-close {
+  0% { transform: translateX(104%); }
+  56% { transform: translateX(0%); }
+  60% { transform: translateX(-0.6%); }
+  64% { transform: translateX(0%); }
+  100% { transform: translateX(0%); }
+}
+
+@keyframes cl-door-ccw-open {
+  0% { transform: translateX(0%); }
+  16% { transform: translateX(0%); }
+  88% { transform: translateX(104%); }
+  100% { transform: translateX(106%); }
+}
+
+@keyframes cl-door-cycle {
+  0% { transform: translateX(104%); }
+  36% { transform: translateX(0%); }
+  39% { transform: translateX(-0.6%); }
+  42% { transform: translateX(0%); }
+  52% { transform: translateX(0%); }
+  94% { transform: translateX(104%); }
+  100% { transform: translateX(106%); }
+}
+
+@keyframes cl-door-cw-flip {
+  0% { transform: translateX(-104%); }
+  42% { transform: translateX(0%); }
+  52% { transform: translateX(0%); }
+  94% { transform: translateX(104%); }
+  100% { transform: translateX(106%); }
+}
+
+@keyframes cl-bolt-cw-seal {
+  0% { transform: rotate(-95deg); }
+  56% { transform: rotate(92deg); }
+  61% { transform: rotate(87.5deg); }
+  67% { transform: rotate(90deg); }
+  100% { transform: rotate(90deg); }
+}
+
+@keyframes cl-shutter-cw-close {
+  0% { transform: rotate(-68deg); opacity: 0.18; }
+  58% { transform: rotate(0deg); opacity: 0.96; }
+  100% { transform: rotate(0deg); opacity: 0.94; }
+}
+
+@keyframes cl-bolt-ccw-open {
+  0% { transform: rotate(90deg); }
+  14% { transform: rotate(94deg); }
+  88% { transform: rotate(-125deg); }
+  100% { transform: rotate(-135deg); }
+}
+
+@keyframes cl-shutter-ccw-open {
+  0% { transform: rotate(0deg); opacity: 0.95; }
+  18% { transform: rotate(0deg); opacity: 0.95; }
+  92% { transform: rotate(-92deg); opacity: 0.14; }
+  100% { transform: rotate(-96deg); opacity: 0.12; }
+}
+
+@keyframes cl-bolt-cycle {
+  0% { transform: rotate(-75deg); }
+  36% { transform: rotate(92deg); }
+  40% { transform: rotate(88deg); }
+  44% { transform: rotate(90deg); }
+  52% { transform: rotate(90deg); }
+  57% { transform: rotate(94deg); }
+  94% { transform: rotate(-120deg); }
+  100% { transform: rotate(-130deg); }
+}
+
+@keyframes cl-shutter-cycle {
+  0% { transform: rotate(-60deg); opacity: 0.2; }
+  36% { transform: rotate(0deg); opacity: 0.96; }
+  52% { transform: rotate(0deg); opacity: 0.96; }
+  94% { transform: rotate(-88deg); opacity: 0.14; }
+  100% { transform: rotate(-92deg); opacity: 0.12; }
+}
+
+@keyframes cl-bolt-cw-flip {
+  0% { transform: rotate(-135deg); }
+  86% { transform: rotate(52deg); }
+  100% { transform: rotate(60deg); }
+}
+
+@keyframes cl-shutter-cw-flip {
+  0% { transform: rotate(-72deg); opacity: 0.22; }
+  46% { transform: rotate(-4deg); opacity: 0.88; }
+  100% { transform: rotate(46deg); opacity: 0.16; }
+}
+
+.chrono-lock-readout {
+  text-align: center;
+  padding: 6px 18px;
+}
+
+.chrono-lock-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: var(--cl-accent);
+  opacity: 0.9;
+}
+
+.chrono-lock-headline {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+  margin-top: 4px;
+}
+
+.chrono-lock-meta {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: var(--cl-metal);
+  padding: 2px 10px;
+  border: 1px solid rgba(203, 213, 225, 0.22);
+  background: rgba(8, 12, 18, 0.65);
+}
+
+.chrono-lock-time {
+  color: var(--cl-accent);
+  font-weight: 700;
+}
+
+.chrono-lock-sep {
+  opacity: 0.35;
+}
+
+.chrono-lock-subline {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   Lobby Closing Bell Console (14:00 -> 15:00 Hold-to-Accelerate Clock & K-Line)
+   ========================================================================== */
+
+.lobby-closing-console {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 16px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(203, 213, 225, 0.18);
+  border-radius: 3px;
+  background: linear-gradient(135deg, rgba(10, 14, 21, 0.92), rgba(7, 10, 16, 0.96));
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lobby-closing-console.is-accelerating {
+  border-color: rgba(212, 162, 89, 0.58);
+  box-shadow: 0 0 0 1px rgba(212, 162, 89, 0.18), inset 0 0 28px rgba(212, 162, 89, 0.06);
+}
+
+.lobby-closing-console.is-sealed {
+  border-color: rgba(56, 189, 248, 0.6);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22), inset 0 0 30px rgba(56, 189, 248, 0.08);
+}
+
+@media (max-width: 820px) {
+  .lobby-closing-console {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lcc-clock-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-right: 1px solid rgba(203, 213, 225, 0.12);
+}
+
+@media (max-width: 820px) {
+  .lcc-clock-zone {
+    padding-right: 0;
+    padding-bottom: 12px;
+    border-right: none;
+    border-bottom: 1px solid rgba(203, 213, 225, 0.12);
+  }
+}
+
+.lcc-clock-trigger {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  border-radius: 50%;
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.lcc-clock-trigger.is-ready:hover {
+  transform: scale(1.02);
+  filter: drop-shadow(0 0 12px rgba(212, 162, 89, 0.22));
+}
+
+.lcc-clock-trigger.is-ready:active,
+.lobby-closing-console.is-accelerating .lcc-clock-trigger {
+  transform: scale(0.985);
+}
+
+.lcc-clock-trigger.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.lcc-ring-outer {
+  stroke: rgba(203, 213, 225, 0.18);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  fill: rgba(7, 10, 16, 0.85);
+}
+
+.lcc-ring-track {
+  stroke: rgba(203, 213, 225, 0.14);
+  stroke-width: 2.2;
+  fill: none;
+}
+
+.lcc-ring-progress {
+  stroke: #d4a259;
+  stroke-width: 2.4;
+  stroke-linecap: butt;
+  fill: none;
+  transition: stroke 0.2s ease;
+}
+
+.lobby-closing-console.is-sealed .lcc-ring-progress {
+  stroke: #38bdf8;
+}
+
+.lcc-tick-major {
+  stroke: rgba(226, 232, 240, 0.65);
+  stroke-width: 1.1;
+}
+
+.lcc-tick-minor {
+  stroke: rgba(148, 163, 184, 0.3);
+  stroke-width: 0.75;
+}
+
+.lcc-num {
+  fill: rgba(148, 163, 184, 0.68);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+}
+
+.lcc-num-close {
+  fill: #d4a259;
+  font-weight: 700;
+}
+
+.lcc-bolt-ring {
+  stroke: rgba(203, 213, 225, 0.18);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  fill: none;
+}
+
+.lcc-hand-hour {
+  stroke: rgba(226, 232, 240, 0.8);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.lcc-hand-minute {
+  stroke: #e2e8f0;
+  stroke-width: 1.6;
+}
+
+.lcc-hand-tip {
+  fill: #d4a259;
+}
+
+.lobby-closing-console.is-sealed .lcc-hand-tip {
+  fill: #38bdf8;
+}
+
+.lcc-hand-second {
+  stroke: rgba(244, 63, 94, 0.75);
+  stroke-width: 0.9;
+}
+
+.lcc-spindle-outer {
+  fill: #0b1018;
+  stroke: #cbd5e1;
+  stroke-width: 1.3;
+}
+
+.lcc-spindle-core {
+  fill: #d4a259;
+}
+
+.lcc-hold-badge {
+  position: absolute;
+  bottom: 24px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  color: #e2e8f0;
+  background: rgba(8, 12, 18, 0.88);
+  border: 1px solid rgba(212, 162, 89, 0.45);
+  pointer-events: none;
+}
+
+.lobby-closing-console.is-sealed .lcc-hold-badge {
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #38bdf8;
+}
+
+.lcc-clock-readout {
+  text-align: center;
+}
+
+.lcc-time-digital {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-primary);
+}
+
+.lcc-time-sec {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.lcc-clock-caption {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+/* Right: Synced Live K-Line Terminal */
+.lcc-terminal-zone {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.lcc-terminal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(203, 213, 225, 0.1);
+}
+
+.lcc-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald-bright);
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.65);
+}
+
+.lobby-closing-console.is-accelerating .lcc-live-dot {
+  background: #d4a259;
+  box-shadow: 0 0 8px rgba(212, 162, 89, 0.8);
+}
+
+.lobby-closing-console.is-sealed .lcc-live-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+}
+
+.lcc-chart-svg {
+  width: 100%;
+  height: 152px;
+  display: block;
+  margin: 6px 0;
+  background: rgba(5, 8, 13, 0.65);
+  border: 1px solid rgba(203, 213, 225, 0.1);
+  border-radius: 2px;
+}
+
+.lcc-grid-line {
+  stroke: rgba(148, 163, 184, 0.12);
+  stroke-width: 0.75;
+  stroke-dasharray: 2 3;
+}
+
+.lcc-close-line {
+  stroke: rgba(212, 162, 89, 0.55);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.lcc-axis-text {
+  fill: rgba(148, 163, 184, 0.55);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+}
+
+.lcc-axis-close {
+  fill: #d4a259;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+}
+
+.lcc-price-cursor {
+  stroke: rgba(203, 213, 225, 0.28);
+  stroke-width: 0.75;
+  stroke-dasharray: 2 2;
+}
+
+.lcc-price-tag {
+  fill: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+}
+
+.lcc-terminal-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  padding-top: 4px;
+  border-top: 1px solid rgba(203, 213, 225, 0.08);
+}
+
+/* ==========================================================================
+   Ornate Precision Drafting — Anti-Gravity SVG Hourglass Emblem
+   ========================================================================== */
+
+.chrono-hg-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  --hg-flow-dur: 1.3s;
+}
+
+.chrono-hg-svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.52));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+}
+
+.chrono-hg-interactive:hover .chrono-hg-svg {
+  transform: scale(1.045);
+  filter: drop-shadow(0 0 14px rgba(212, 162, 89, 0.28));
+}
+
+.hg-ring-outer-spin,
+.hg-ring-inner-spin,
+.hg-vessel {
+  transform-box: view-box;
+  transform-origin: 80px 80px;
+}
+
+.chrono-hg-inverted .hg-ring-outer-spin {
+  animation: hg-spin-ccw 26s linear infinite;
+}
+.chrono-hg-inverted .hg-ring-inner-spin {
+  animation: hg-spin-cw 38s linear infinite;
+}
+
+.chrono-hg-forward .hg-ring-outer-spin {
+  animation: hg-spin-cw 24s linear infinite;
+}
+.chrono-hg-forward .hg-ring-inner-spin {
+  animation: hg-spin-ccw 36s linear infinite;
+}
+
+.chrono-hg-pincer .hg-ring-outer-spin {
+  animation: hg-spin-cw 30s linear infinite;
+}
+.chrono-hg-pincer .hg-ring-inner-spin {
+  animation: hg-spin-ccw 42s linear infinite;
+}
+.chrono-hg-pincer .hg-vessel {
+  animation: hg-pincer-sway 9s ease-in-out infinite;
+}
+
+.chrono-hg-brass .hg-ring-outer-spin {
+  animation: hg-spin-cw 64s linear infinite;
+}
+
+.hg-sand-breathe {
+  animation: hg-sand-pulse 4.2s ease-in-out infinite;
+}
+
+.hg-stream-up line {
+  animation: hg-dash-up var(--hg-flow-dur) linear infinite;
+}
+
+.hg-stream-down line {
+  animation: hg-dash-down var(--hg-flow-dur) linear infinite;
+}
+
+.hg-grain-up-1 {
+  animation: hg-rise var(--hg-flow-dur) linear infinite;
+}
+.hg-grain-up-2 {
+  animation: hg-rise var(--hg-flow-dur) linear infinite;
+  animation-delay: calc(var(--hg-flow-dur) * -0.35);
+}
+.hg-grain-up-3 {
+  animation: hg-rise var(--hg-flow-dur) linear infinite;
+  animation-delay: calc(var(--hg-flow-dur) * -0.68);
+}
+
+.hg-grain-dn-1 {
+  animation: hg-fall var(--hg-flow-dur) linear infinite;
+}
+.hg-grain-dn-2 {
+  animation: hg-fall var(--hg-flow-dur) linear infinite;
+  animation-delay: calc(var(--hg-flow-dur) * -0.38);
+}
+.hg-grain-dn-3 {
+  animation: hg-fall var(--hg-flow-dur) linear infinite;
+  animation-delay: calc(var(--hg-flow-dur) * -0.72);
+}
+
+@keyframes hg-spin-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes hg-spin-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes hg-pincer-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+
+@keyframes hg-sand-pulse {
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
+}
+
+@keyframes hg-dash-up {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 14; }
+}
+
+@keyframes hg-dash-down {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -14; }
+}
+
+@keyframes hg-rise {
+  0% { transform: translateY(14px); opacity: 0; }
+  20% { opacity: 0.95; }
+  80% { opacity: 0.95; }
+  100% { transform: translateY(-28px); opacity: 0; }
+}
+
+@keyframes hg-fall {
+  0% { transform: translateY(-14px); opacity: 0; }
+  20% { opacity: 0.95; }
+  80% { opacity: 0.95; }
+  100% { transform: translateY(28px); opacity: 0; }
 }

@@ -8,7 +8,7 @@ import {
   DossierHeaderCrest,
   ShatteredHourglassEmblem
 } from './ChronoEmblems.js';
-import { ChronoGyro3D } from './ChronoGyro3D.js';
+import { ChronoHourglassSVG } from './ChronoHourglassSVG.js';
 import { TiltCard3D } from './TiltCard3D.js';
 
 interface SettlementViewProps {
@@ -79,7 +79,7 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
           if (frame && frame.grossVolume > 0) {
             synth.playGlitchTear();
           } else {
-            synth.playTickReverse();
+            synth.playTickForward();
           }
         }
 
@@ -169,10 +169,10 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <ChronoGyro3D
+          <ChronoHourglassSVG
             mode="forward"
-            disturbance={playing ? 0.55 : 0.12}
-            size={44}
+            disturbance={playing ? 0.65 : 0.15}
+            size={46}
             interactive
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

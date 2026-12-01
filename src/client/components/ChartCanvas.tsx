@@ -302,57 +302,143 @@ export const ChartCanvas: React.FC<ChartCanvasProps> = (props) => {
         const distScore = stock.anomaly?.disturbanceScore ?? 0;
         const tSec = now * 0.001;
 
-        // 3. Locked Inverted Zone (currentNode -> 12)
+        // 3. Locked Inverted Zone (currentNode -> 12): Uncertainty Fan (A) + Node Heat Pillars (C)
         if (currentNode < 12) {
           const lockX = xForNode(currentNode);
           const lockW = xForNode(12) - lockX;
+          const lockedSpan = Math.max(1, 12 - currentNode);
+          const breathe = 1 + 0.035 * Math.sin(tSec * 1.15);
 
-          const grad = ctx.createLinearGradient(lockX, 0, xForNode(12), 0);
-          grad.addColorStop(0, `rgba(244, 63, 94, ${0.045 + distScore * 0.1})`);
-          grad.addColorStop(1, `rgba(244, 63, 94, ${0.1 + distScore * 0.17})`);
-          ctx.fillStyle = grad;
-          ctx.fillRect(lockX, PAD.top, lockW, plotH);
-
-          // Subtle diagonal quantum hatch inside locked zone
           ctx.save();
           ctx.beginPath();
           ctx.rect(lockX, PAD.top, lockW, plotH);
           ctx.clip();
-          ctx.strokeStyle = `rgba(244, 63, 94, ${0.04 + distScore * 0.05})`;
-          ctx.lineWidth = 1;
-          const step = 18;
-          for (let hx = lockX - plotH; hx < lockX + lockW + plotH; hx += step) {
-            ctx.beginPath();
-            ctx.moveTo(hx, PAD.top + plotH);
-            ctx.lineTo(hx + plotH, PAD.top);
-            ctx.stroke();
+
+          // 3A. Restrained dark crimson atmospheric veil (no loud flat red block)
+          const bgGrad = ctx.createLinearGradient(lockX, 0, xForNode(12), 0);
+          bgGrad.addColorStop(0, `rgba(244, 63, 94, ${0.015 + distScore * 0.025})`);
+          bgGrad.addColorStop(1, `rgba(244, 63, 94, ${0.05 + distScore * 0.065})`);
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(lockX, PAD.top, lockW, plotH);
+
+          // 3B. Precision blueprint micro-dot matrix (replaces monotonous diagonal hatch)
+          const dotStep = 16;
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.12 + distScore * 0.11})`;
+          const firstDotX = Math.ceil(lockX / dotStep) * dotStep;
+          for (let dx = firstDotX; dx < lockX + lockW; dx += dotStep) {
+            for (let dy = PAD.top + 12; dy < PAD.top + plotH - 6; dy += dotStep) {
+              ctx.fillRect(dx, dy, 1, 1);
+            }
           }
 
-          // Smooth 60fps interference slices & ghost wave when disturbance > 0.08
-          if (distScore > 0.08) {
-            const sliceCount = Math.ceil(distScore * 6);
-            for (let s = 0; s < sliceCount; s++) {
-              const phase = tSec * (1.8 + s * 0.45) + s * 2.1;
-              const sy = PAD.top + ((Math.sin(phase) * 0.5 + 0.5) * (plotH - 6));
-              const sx = lockX + ((Math.cos(phase * 0.7) * 0.5 + 0.5) * Math.max(10, lockW * 0.65));
-              const sw = Math.min(lockW - (sx - lockX), 24 + distScore * 64);
-              ctx.fillStyle = s % 2 === 0 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(244, 63, 94, 0.26)';
-              ctx.fillRect(sx, sy, Math.max(8, sw), 1.5);
-            }
+          // 3C. Causal Heat Pillars anchored at each locked time node
+          const pillarW = Math.max(10, Math.min(28, (plotW / 12) * 0.56));
+          for (let n = currentNode + 1; n <= 12; n++) {
+            const nx = xForNode(n);
+            const ny = yForPrice(curve[n].price);
+            const progress = (n - currentNode) / lockedSpan;
+            const hasOwnOrder = stock.yourOrders.some((o) => o.node === n && o.quantity !== 0);
+            const intensity = (0.28 + 0.72 * progress) * (0.22 + distScore * 0.78) * (hasOwnOrder ? 1.25 : 1);
 
-            ctx.strokeStyle = `rgba(244, 63, 94, ${0.32 + distScore * 0.26})`;
-            ctx.lineWidth = 1.3;
-            ctx.setLineDash([3, 3]);
+            const pGrad = ctx.createLinearGradient(0, PAD.top, 0, PAD.top + plotH);
+            const curveRatio = Math.max(0.12, Math.min(0.88, (ny - PAD.top) / Math.max(1, plotH)));
+            pGrad.addColorStop(0, 'rgba(244, 63, 94, 0)');
+            pGrad.addColorStop(curveRatio, `rgba(244, 63, 94, ${Math.min(0.22, 0.05 + intensity * 0.12)})`);
+            pGrad.addColorStop(1, `rgba(244, 63, 94, ${Math.min(0.18, 0.03 + intensity * 0.09)})`);
+
+            ctx.fillStyle = pGrad;
+            ctx.fillRect(nx - pillarW / 2, PAD.top, pillarW, plotH);
+
+            // Crisp bottom baseline glow tick at each node
+            ctx.fillStyle = `rgba(244, 63, 94, ${Math.min(0.65, 0.18 + intensity * 0.35)})`;
+            ctx.fillRect(nx - pillarW * 0.34, PAD.top + plotH - 2, pillarW * 0.68, 2);
+          }
+
+          // 3D. Dual-Layer Financial Uncertainty Fan (Probability Cone) radiating from currentNode -> 15:00
+          const maxOuterHalfPx = Math.min(plotH * 0.28, (12 + distScore * 46) * breathe);
+          const maxInnerHalfPx = maxOuterHalfPx * 0.48;
+
+          const drawFanBand = (halfPxAtEnd: number, fill: string, edgeStroke?: string) => {
             ctx.beginPath();
             for (let n = currentNode; n <= 12; n++) {
-              const jitterAmp = (n > currentNode ? distScore * 15 : 0) * Math.sin(tSec * 4.2 + n * 1.4);
+              const progress = (n - currentNode) / lockedSpan;
+              const spread = halfPxAtEnd * Math.pow(progress, 0.82);
               const px = xForNode(n);
-              const py = yForPrice(curve[n].price) + jitterAmp;
+              const py = Math.max(PAD.top + 2, yForPrice(curve[n].price) - spread);
               if (n === currentNode) ctx.moveTo(px, py);
               else ctx.lineTo(px, py);
             }
-            ctx.stroke();
+            for (let n = 12; n >= currentNode; n--) {
+              const progress = (n - currentNode) / lockedSpan;
+              const spread = halfPxAtEnd * Math.pow(progress, 0.82);
+              const px = xForNode(n);
+              const py = Math.min(PAD.top + plotH - 2, yForPrice(curve[n].price) + spread);
+              ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = fill;
+            ctx.fill();
+
+            if (edgeStroke) {
+              ctx.save();
+              ctx.strokeStyle = edgeStroke;
+              ctx.lineWidth = 1;
+              ctx.setLineDash([3, 4]);
+              // Upper envelope edge
+              ctx.beginPath();
+              for (let n = currentNode; n <= 12; n++) {
+                const progress = (n - currentNode) / lockedSpan;
+                const spread = halfPxAtEnd * Math.pow(progress, 0.82);
+                const px = xForNode(n);
+                const py = Math.max(PAD.top + 2, yForPrice(curve[n].price) - spread);
+                if (n === currentNode) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+              ctx.stroke();
+              // Lower envelope edge
+              ctx.beginPath();
+              for (let n = currentNode; n <= 12; n++) {
+                const progress = (n - currentNode) / lockedSpan;
+                const spread = halfPxAtEnd * Math.pow(progress, 0.82);
+                const px = xForNode(n);
+                const py = Math.min(PAD.top + plotH - 2, yForPrice(curve[n].price) + spread);
+                if (n === currentNode) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+              ctx.stroke();
+              ctx.restore();
+            }
+          };
+
+          drawFanBand(
+            maxOuterHalfPx,
+            `rgba(244, 63, 94, ${0.065 + distScore * 0.085})`,
+            `rgba(244, 63, 94, ${0.24 + distScore * 0.24})`
+          );
+          drawFanBand(
+            maxInnerHalfPx,
+            `rgba(244, 63, 94, ${0.085 + distScore * 0.11})`
+          );
+
+          // 3E. Crisp Top Ruler Bar & Subtle Watermark for Locked Future Zone
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.42 + distScore * 0.35})`;
+          ctx.fillRect(lockX, PAD.top, lockW, 1.5);
+          for (let n = currentNode + 1; n <= 12; n++) {
+            const nx = xForNode(n);
+            ctx.fillRect(nx - 0.5, PAD.top, 1, 5);
           }
+
+          if (lockW > 130) {
+            ctx.font = '600 9px "JetBrains Mono", monospace';
+            ctx.fillStyle = `rgba(244, 63, 94, ${0.42 + distScore * 0.28})`;
+            ctx.textAlign = 'right';
+            ctx.fillText(
+              distScore > 0.25 ? 'LOCKED FUTURE · HIGH CAUSAL DRIFT' : 'LOCKED FUTURE · DRIFT CONE',
+              xForNode(12) - 8,
+              PAD.top + 14
+            );
+          }
+
           ctx.restore();
         }
 
