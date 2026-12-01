@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types.js';
 import { synth } from '../audio/synth.js';
 import { ChartCanvas } from './ChartCanvas.js';
+import { ChronoGyro3D } from './ChronoGyro3D.js';
 
 interface TradingViewProps {
   state: PlayerGameStateView;
@@ -16,6 +17,7 @@ interface TradingViewProps {
   onToggleMute: () => void;
   onSubmitOrders: (orders: OrderInput[], ready: boolean) => Promise<void>;
   onReady: () => Promise<void>;
+  onLeaveSession: () => void;
   onOpenAgentModal: () => void;
   onOpenRulesModal: () => void;
 }
@@ -28,6 +30,14 @@ const DISTURBANCE_ZH: Record<AnomalyTelemetry['disturbance'], string> = {
   CRITICAL: '剧烈 CRITICAL'
 };
 
+const DISTURBANCE_LEVEL: Record<AnomalyTelemetry['disturbance'], number> = {
+  NONE: 0,
+  LOW: 1,
+  MODERATE: 3,
+  SEVERE: 4,
+  CRITICAL: 5
+};
+
 const FLOW_ZH: Record<AnomalyTelemetry['netFlow'], string> = {
   BALANCED: '多空均衡',
   SUSPECTED_INFLOW: '疑似净流入 ▲',
@@ -36,12 +46,83 @@ const FLOW_ZH: Record<AnomalyTelemetry['netFlow'], string> = {
   STRONG_OUTFLOW: '强力净流出 ▼▼'
 };
 
-function badgeClassForDisturbance(d?: AnomalyTelemetry['disturbance']): string {
-  if (d === 'CRITICAL' || d === 'SEVERE') return 'badge badge-magenta';
-  if (d === 'MODERATE') return 'badge badge-amber';
-  if (d === 'LOW') return 'badge badge-cyan';
-  return 'badge';
-}
+/** Compact inline SVG Sparkline for left-hand stock watchlist cards */
+const StockSparkline: React.FC<{ stock: StockStateView; currentNode: number }> = ({
+  stock,
+  currentNode
+}) => {
+  const w = 86;
+  const h = 28;
+  const pts = stock.originalCurve;
+  const vals = pts.map((p) => p.price);
+  const minP = Math.min(...vals, stock.openPrice);
+  const maxP = Math.max(...vals, stock.openPrice);
+  const span = Math.max(0.5, maxP - minP);
+
+  const toX = (n: number) => 2 + (n / 12) * (w - 4);
+  const toY = (p: number) => 3 + ((maxP - p) / span) * (h - 6);
+
+  const pathD = pts
+    .map((pt, i) => `${i === 0 ? 'M' : 'L'}${toX(pt.node).toFixed(1)},${toY(pt.price).toFixed(1)}`)
+    .join(' ');
+  const anchorY = toY(stock.openPrice);
+  const curPt = pts[currentNode] ?? pts[pts.length - 1];
+  const isUp = stock.originalIntradayChangePct >= 0;
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ display: 'block', flexShrink: 0 }}>
+      <line
+        x1={2}
+        x2={w - 2}
+        y1={anchorY}
+        y2={anchorY}
+        stroke="rgba(212, 162, 89, 0.45)"
+        strokeWidth={1}
+        strokeDasharray="2 2"
+      />
+      <path
+        d={pathD}
+        fill="none"
+        stroke={isUp ? '#38bdf8' : '#fb7185'}
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+      />
+      <circle
+        cx={toX(curPt.node)}
+        cy={toY(curPt.price)}
+        r={2.5}
+        fill="#eef2f6"
+        stroke="#38bdf8"
+        strokeWidth={1}
+      />
+    </svg>
+  );
+};
+
+/** 5-bar tactical signal meter for temporal disturbance */
+const DisturbanceMeter: React.FC<{ disturbance: AnomalyTelemetry['disturbance'] }> = ({
+  disturbance
+}) => {
+  const level = DISTURBANCE_LEVEL[disturbance];
+  const color =
+    level >= 4 ? 'var(--magenta)' : level >= 3 ? 'var(--amber)' : level >= 1 ? 'var(--cyan)' : 'var(--border-dim)';
+
+  return (
+    <div className="signal-bars" title={`扰动等级: ${DISTURBANCE_ZH[disturbance]}`}>
+      {[1, 2, 3, 4, 5].map((bar) => (
+        <span
+          key={bar}
+          className={`signal-bar ${bar <= level ? 'active' : ''}`}
+          style={{
+            height: 4 + bar * 2,
+            background: bar <= level ? color : 'rgba(148, 163, 184, 0.14)',
+            boxShadow: bar <= level && level >= 4 ? '0 0 6px rgba(244, 63, 94, 0.65)' : 'none'
+          }}
+        />
+      ))}
+    </div>
+  );
+};
 
 export const TradingView: React.FC<TradingViewProps> = ({
   state,
@@ -49,6 +130,7 @@ export const TradingView: React.FC<TradingViewProps> = ({
   onToggleMute,
   onSubmitOrders,
   onReady,
+  onLeaveSession,
   onOpenAgentModal,
   onOpenRulesModal
 }) => {
@@ -56,6 +138,18 @@ export const TradingView: React.FC<TradingViewProps> = ({
   // Draft orders keyed by `${dayIndex}-${currentNode}` so 1s timer ticks NEVER wipe user input!
   const [draftsByKey, setDraftsByKey] = useState<Record<string, Record<string, number>>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [lockPulseKey, setLockPulseKey] = useState(0);
+  const [confirmExit, setConfirmExit] = useState(false);
+
+  const handleExitClick = () => {
+    synth.playClick();
+    if (!confirmExit) {
+      setConfirmExit(true);
+      window.setTimeout(() => setConfirmExit(false), 3200);
+      return;
+    }
+    onLeaveSession();
+  };
 
   const nodeKey = `${state.dayIndex}-${state.currentNode}`;
   const currentDrafts = draftsByKey[nodeKey] ?? {};
@@ -99,9 +193,31 @@ export const TradingView: React.FC<TradingViewProps> = ({
   const minAllowedDelta = Math.max(-maxNode, -maxPos - selectedPos);
   const maxAllowedDelta = Math.min(maxNode, maxPos - selectedPos);
 
+  // Bidirectional zero-center meter math
+  const clampedDraft = Math.max(minAllowedDelta, Math.min(maxAllowedDelta, selectedDraftQty));
+  const meterSpan = Math.max(1, maxNode);
+  const buyPct = clampedDraft > 0 ? Math.min(50, (clampedDraft / meterSpan) * 50) : 0;
+  const sellPct = clampedDraft < 0 ? Math.min(50, (Math.abs(clampedDraft) / meterSpan) * 50) : 0;
+  const closePosDelta = Math.max(minAllowedDelta, Math.min(maxAllowedDelta, -selectedPos));
+  const closeMarkLeftPct = 50 + (closePosDelta / meterSpan) * 50;
+
+  // Single-player causal impact preview
+  const selfExecShift = (selectedStock.spec.lambda * clampedDraft) / 2;
+  const selfCurveShift = selectedStock.spec.lambda * clampedDraft;
+
+  // Countdown bar ratio
+  const maxSec =
+    state.phase === 'BRIEFING'
+      ? Math.max(1, state.config.briefingDurationSec || 12)
+      : Math.max(1, state.config.nodeDurationSec || 18);
+  const timerPct =
+    state.timeRemainingSec !== null ? Math.max(0, Math.min(100, (state.timeRemainingSec / maxSec) * 100)) : 100;
+  const timerUrgent = state.timeRemainingSec !== null && state.timeRemainingSec <= 5;
+
   const handleLockNode = async () => {
     if (submitting || state.you.ready || state.you.bankrupt) return;
     setSubmitting(true);
+    setLockPulseKey((k) => k + 1);
     try {
       if (state.phase === 'BRIEFING') {
         synth.playNodeLock();
@@ -120,56 +236,84 @@ export const TradingView: React.FC<TradingViewProps> = ({
 
   const originalEdge = selectedStock.openPrice - selectedStock.currentOriginalPrice;
   const originalEdgePct = ((originalEdge / Math.max(selectedStock.openPrice, 1)) * 100).toFixed(2);
+  const selectedDistScore = selectedStock.anomaly?.disturbanceScore ?? 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-      {/* Top Chrono HUD */}
+      {/* Top Chrono HUD (Blue Room Tactical Chronometer) */}
       <header className="chrono-hud">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span className="badge badge-cyan" style={{ fontSize: 12 }}>
-            {state.calendarLabel}
-          </span>
-          <span className={state.phase === 'BRIEFING' ? 'badge badge-amber' : 'badge badge-magenta'}>
-            {state.phase === 'BRIEFING' ? 'PHASE 1 // 读取历史 BRIEFING' : 'PHASE 2 // 逆时交易 REVERSING'}
-          </span>
-          <span style={{ fontSize: 20, fontWeight: 800, color: 'var(--cyan)', letterSpacing: '0.06em' }}>
-            ◄ {state.currentTimeLabel}
-          </span>
-          {state.timeRemainingSec !== null && (
-            <span
-              className={state.timeRemainingSec <= 5 ? 'badge badge-magenta' : 'badge badge-amber'}
-              style={{ fontSize: 13 }}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <ChronoGyro3D
+            mode="inverted"
+            disturbance={selectedDistScore}
+            size={46}
+            interactive
+          />
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-cyan">{state.calendarLabel}</span>
+              <span className={state.phase === 'BRIEFING' ? 'badge badge-amber' : 'badge badge-cyan'}>
+                {state.phase === 'BRIEFING' ? 'PHASE 1 // BRIEFING' : 'BLUE ROOM // INVERTED ◄'}
+              </span>
+              {state.timeRemainingSec !== null && (
+                <span className={timerUrgent ? 'badge badge-magenta' : 'badge badge-amber'}>
+                  T-{state.timeRemainingSec}s
+                </span>
+              )}
+            </div>
+            <div
+              style={{
+                fontFamily: 'var(--font-display)',
+                fontSize: 21,
+                fontWeight: 700,
+                color: 'var(--text-primary)',
+                letterSpacing: '0.12em',
+                lineHeight: 1.15,
+                marginTop: 2
+              }}
             >
-              ⏱ {state.timeRemainingSec}s
-            </span>
-          )}
+              <span className="text-cyan">◄</span> {state.currentTimeLabel}
+              <span className="text-muted" style={{ fontSize: 11, marginLeft: 8, letterSpacing: '0.08em' }}>
+                NODE {state.currentNode}/12
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* 13-Node Timeline Pips */}
-        <div className="timeline-pips">
-          {TIME_NODES.map((tn) => {
-            let cls = 'pip';
-            if (tn.node === 0) cls += ' pip-anchor';
-            else if (state.phase === 'TRADING' && tn.node === state.currentNode) cls += ' pip-current';
-            else if (state.phase === 'TRADING' && tn.node > state.currentNode) cls += ' pip-locked';
-            return (
-              <div key={tn.node} className={cls} title={`Node ${tn.node}: ${tn.time}`}>
-                <span>{tn.time}</span>
-              </div>
-            );
-          })}
+        {/* 13-Node Mechanical Timeline Track */}
+        <div className="timeline-track">
+          <div className="timeline-pips">
+            {TIME_NODES.map((tn) => {
+              let cls = 'pip';
+              if (tn.node === 0) cls += ' pip-anchor';
+              else if (state.phase === 'TRADING' && tn.node === state.currentNode) cls += ' pip-current';
+              else if (state.phase === 'TRADING' && tn.node > state.currentNode) cls += ' pip-locked';
+              return (
+                <div key={tn.node} className={cls} title={`Node ${tn.node}: ${tn.time}`}>
+                  <span>{tn.node === 0 ? `⚓${tn.time}` : tn.time}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Player cash + controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <div style={{ textAlign: 'right', marginRight: 4 }}>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>可用现金 CASH</div>
-            <div style={{ fontSize: 15, fontWeight: 800, color: state.you.bankrupt ? 'var(--magenta)' : 'var(--emerald)' }}>
+          <div style={{ textAlign: 'right', marginRight: 6 }}>
+            <div className="label" style={{ marginBottom: 0, fontSize: 9.5 }}>LIQUID CAPITAL // 可用现金</div>
+            <div
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: 16,
+                fontWeight: 700,
+                color: state.you.bankrupt ? 'var(--magenta-bright)' : 'var(--emerald-bright)'
+              }}
+            >
               ¥{state.you.cash.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </div>
           </div>
           <button className="btn btn-sm" onClick={onToggleMute}>
-            {muted ? '🔇 MUTE' : '🔊 SFX'}
+            {muted ? 'MUTE' : 'SFX ON'}
           </button>
           <button className="btn btn-sm" onClick={() => { synth.playClick(); onOpenRulesModal(); }}>
             [?] RULES
@@ -177,7 +321,24 @@ export const TradingView: React.FC<TradingViewProps> = ({
           <button className="btn btn-sm btn-magenta" onClick={() => { synth.playClick(); onOpenAgentModal(); }}>
             [AI] {state.gameId}
           </button>
+          <button
+            className={`btn btn-sm ${confirmExit ? 'btn-magenta' : ''}`}
+            onClick={handleExitClick}
+            title="提前结束本局并返回大厅"
+          >
+            {confirmExit ? '确认撤离?' : '⎋ EXIT'}
+          </button>
         </div>
+
+        {/* Full-width 2px Countdown Progress Rail */}
+        {state.timeRemainingSec !== null && (
+          <div className="hud-timer-track">
+            <div
+              className={`hud-timer-fill ${timerUrgent ? 'urgent' : ''}`}
+              style={{ width: `${timerPct}%` }}
+            />
+          </div>
+        )}
       </header>
 
       {/* Player Ready Strip */}
@@ -186,29 +347,34 @@ export const TradingView: React.FC<TradingViewProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: 8,
-          padding: '6px 16px',
-          background: 'rgba(5, 8, 15, 0.85)',
+          padding: '6px 18px',
+          background: 'rgba(6, 9, 13, 0.78)',
           borderBottom: '1px solid var(--border-dim)',
           flexWrap: 'wrap'
         }}
       >
-        <span className="text-muted" style={{ fontSize: 11 }}>TIMELINE PARTICIPANTS:</span>
+        <span className="label" style={{ margin: 0, fontSize: 10 }}>OPERATIVES:</span>
         {state.players.map((p) => (
           <span
             key={p.id}
             className={`badge ${p.bankrupt ? 'badge-magenta' : p.ready ? 'badge-emerald' : ''}`}
           >
-            {p.kind === 'bot' ? '🤖' : p.kind === 'ai_agent' ? '🧠' : '👤'} {p.name}{' '}
-            {p.bankrupt ? '[破产]' : p.ready ? '[已锁定]' : '[思考中]'}
+            {p.kind === 'bot' ? '◈' : p.kind === 'ai_agent' ? '◆' : '●'} {p.name}{' '}
+            <span className="text-muted">
+              {p.bankrupt ? '[LIQUIDATED]' : p.ready ? '[LOCKED]' : '[ACTIVE]'}
+            </span>
           </span>
         ))}
       </div>
 
       {/* Main 3-Column Trading Desk */}
       <div className="trading-grid">
-        {/* LEFT: 5 Stocks Watchlist */}
+        {/* LEFT: 5 Stocks Watchlist with Sparklines & Signal Meters */}
         <aside style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div className="label" style={{ marginBottom: 0 }}>TEMPORAL TICKERS // 五只标的</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="label" style={{ marginBottom: 0 }}>TEMPORAL TICKERS // 五只标的</span>
+            <span className="text-muted font-mono" style={{ fontSize: 10 }}>SPARKLINE · λ</span>
+          </div>
           {state.stocks.map((s) => {
             const isSelected = s.spec.id === selectedStock.spec.id;
             const dist = s.anomaly?.disturbance;
@@ -221,40 +387,70 @@ export const TradingView: React.FC<TradingViewProps> = ({
                 className={`stock-card ${isSelected ? 'selected' : ''} ${severe ? 'anomaly-severe' : ''}`}
                 onClick={() => { synth.playClick(); setSelectedStockId(s.spec.id); }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <span style={{ fontWeight: 800, color: 'var(--cyan)', fontSize: 14 }}>{s.spec.ticker}</span>{' '}
-                    <span style={{ fontWeight: 600 }}>{s.spec.name}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+                      <span
+                        style={{
+                          fontFamily: 'var(--font-display)',
+                          fontWeight: 700,
+                          color: 'var(--cyan-bright)',
+                          fontSize: 14,
+                          letterSpacing: '0.08em'
+                        }}
+                      >
+                        {s.spec.ticker}
+                      </span>
+                      <span style={{ fontWeight: 600, fontSize: 12.5 }}>{s.spec.name}</span>
+                    </div>
+                    <div className="text-muted font-mono" style={{ fontSize: 10.5, marginTop: 2 }}>
+                      λ={s.spec.lambda} · ¥{s.currentOriginalPrice.toFixed(2)}{' '}
+                      <span style={{ color: pct >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)', fontWeight: 600 }}>
+                        ({pct >= 0 ? '+' : ''}{pct.toFixed(1)}%)
+                      </span>
+                    </div>
                   </div>
-                  <span style={{ fontWeight: 700, color: pct >= 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
-                    {pct >= 0 ? '+' : ''}{pct.toFixed(1)}%
-                  </span>
+                  <StockSparkline stock={s} currentNode={state.currentNode} />
                 </div>
 
-                <div className="text-muted" style={{ fontSize: 10.5, marginTop: 2 }}>
-                  λ={s.spec.lambda} · {s.spec.liquidityTier} LIQ · 原现价 ¥{s.currentOriginalPrice.toFixed(2)}
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, flexWrap: 'wrap', gap: 4 }}>
-                  <span className={`badge ${s.yourPosition > 0 ? 'badge-emerald' : s.yourPosition < 0 ? 'badge-magenta' : ''}`}>
-                    持仓: {s.yourPosition > 0 ? `+${s.yourPosition}` : s.yourPosition}
-                  </span>
-                  {queued !== 0 && (
-                    <span className="badge badge-amber">
-                      待提交: {queued > 0 ? `+${queued}` : queued}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginTop: 7,
+                    paddingTop: 6,
+                    borderTop: '1px solid rgba(148, 163, 184, 0.08)',
+                    gap: 6
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                    <span className={`badge ${s.yourPosition > 0 ? 'badge-emerald' : s.yourPosition < 0 ? 'badge-magenta' : ''}`}>
+                      POS {s.yourPosition > 0 ? `+${s.yourPosition}` : s.yourPosition}
                     </span>
-                  )}
+                    {queued !== 0 && (
+                      <span className="badge badge-amber">
+                        DRAFT {queued > 0 ? `+${queued}` : queued}
+                      </span>
+                    )}
+                  </div>
                   {s.anomaly && (
-                    <span className={badgeClassForDisturbance(s.anomaly.disturbance)}>
-                      扰动: {s.anomaly.disturbance}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span className="text-muted font-mono" style={{ fontSize: 9.5 }}>
+                        {s.anomaly.disturbance}
+                      </span>
+                      <DisturbanceMeter disturbance={s.anomaly.disturbance} />
+                    </div>
                   )}
                 </div>
 
                 {s.anomaly && (
-                  <div className="text-secondary" style={{ fontSize: 10.5, marginTop: 5, display: 'flex', justifyContent: 'space-between' }}>
+                  <div
+                    className="text-secondary font-mono"
+                    style={{ fontSize: 10, marginTop: 4, display: 'flex', justifyContent: 'space-between' }}
+                  >
                     <span>{FLOW_ZH[s.anomaly.netFlow]}</span>
-                    <span>回响: {s.anomaly.lastNodeEcho}</span>
+                    <span className="text-muted">ECHO: {s.anomaly.lastNodeEcho}</span>
                   </div>
                 )}
               </div>
@@ -262,16 +458,23 @@ export const TradingView: React.FC<TradingViewProps> = ({
           })}
         </aside>
 
-        {/* CENTER: Chart & Ledger */}
+        {/* CENTER: Proving Window Chart & Ledger */}
         <main style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="panel">
+          <div className="panel-ornate">
             <div className="panel-header" style={{ marginBottom: 8 }}>
-              <div>
-                <span style={{ fontSize: 16, fontWeight: 800 }}>{selectedStock.spec.ticker}</span> ·{' '}
-                <span style={{ color: 'var(--text-primary)' }}>{selectedStock.spec.name}</span>{' '}
-                <span className="text-muted" style={{ fontSize: 11 }}>({selectedStock.spec.nameEn})</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {selectedStock.spec.ticker}
+                </span>
+                <span className="text-secondary" style={{ fontSize: 12 }}>{selectedStock.spec.name}</span>
+                <span className="text-muted font-mono" style={{ fontSize: 10.5 }}>
+                  // {selectedStock.spec.nameEn}
+                </span>
               </div>
-              <span className="badge badge-amber">λ = {selectedStock.spec.lambda}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span className="badge badge-amber">λ = {selectedStock.spec.lambda}</span>
+                <span className="badge">{selectedStock.spec.liquidityTier} LIQ</span>
+              </div>
             </div>
 
             <div className="text-secondary" style={{ fontSize: 12, marginBottom: 10 }}>
@@ -282,10 +485,12 @@ export const TradingView: React.FC<TradingViewProps> = ({
               mode="trading"
               stock={selectedStock}
               currentNode={state.currentNode}
-              height={320}
+              draftQuantity={clampedDraft}
+              lockPulseKey={lockPulseKey}
+              height={325}
             />
 
-            {/* Telemetry Strip */}
+            {/* Recessed Telemetry Strip */}
             <div
               style={{
                 display: 'grid',
@@ -294,28 +499,40 @@ export const TradingView: React.FC<TradingViewProps> = ({
                 marginTop: 12
               }}
             >
-              <div style={{ padding: 8, border: '1px solid var(--border-dim)', borderRadius: 4, background: '#070b12' }}>
+              <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(212, 162, 89, 0.55)' }}>
                 <div className="label">09:30 开盘锚点</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--amber)' }}>
+                <div className="font-mono text-amber" style={{ fontSize: 16, fontWeight: 700 }}>
                   ¥{selectedStock.openPrice.toFixed(2)}
                 </div>
               </div>
-              <div style={{ padding: 8, border: '1px solid var(--border-dim)', borderRadius: 4, background: '#070b12' }}>
+              <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(56, 189, 248, 0.55)' }}>
                 <div className="label">{state.currentTimeLabel} 原始参考价</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--cyan)' }}>
+                <div className="font-mono text-cyan" style={{ fontSize: 16, fontWeight: 700 }}>
                   ¥{selectedStock.currentOriginalPrice.toFixed(2)}
                 </div>
               </div>
-              <div style={{ padding: 8, border: '1px solid var(--border-dim)', borderRadius: 4, background: '#070b12' }}>
+              <div
+                className="tenet-stat-cell"
+                style={{
+                  borderTopColor: originalEdge >= 0 ? 'rgba(16, 185, 129, 0.55)' : 'rgba(244, 63, 94, 0.55)'
+                }}
+              >
                 <div className="label">原始套利空间 (开盘-现价)</div>
-                <div style={{ fontSize: 16, fontWeight: 700, color: originalEdge >= 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
+                <div
+                  className="font-mono"
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 700,
+                    color: originalEdge >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)'
+                  }}
+                >
                   {originalEdge >= 0 ? '+' : ''}¥{originalEdge.toFixed(2)} ({originalEdgePct}%)
                 </div>
               </div>
-              <div style={{ padding: 8, border: '1px solid var(--border-dim)', borderRadius: 4, background: '#070b12' }}>
-                <div className="label">实际成交价</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--magenta)' }}>
-                  {selectedStock.anomaly ? `扰动 ${DISTURBANCE_ZH[selectedStock.anomaly.disturbance]}` : '时间线尚未收束'}
+              <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(244, 63, 94, 0.55)' }}>
+                <div className="label">时间线扰动状态</div>
+                <div className="font-mono text-magenta" style={{ fontSize: 13, fontWeight: 700 }}>
+                  {selectedStock.anomaly ? DISTURBANCE_ZH[selectedStock.anomaly.disturbance] : '尚未收束'}
                 </div>
               </div>
             </div>
@@ -341,8 +558,8 @@ export const TradingView: React.FC<TradingViewProps> = ({
           {/* Committed Orders Today */}
           <div className="panel">
             <div className="panel-header">
-              <span>YOUR LOCKED ORDERS TODAY // 今日已锁定指令 ({state.you.committedOrdersToday.length})</span>
-              <span className="text-muted" style={{ fontSize: 11 }}>不可撤销 · 结算按实际成交价</span>
+              <span>LOCKED ORDERS // 今日已锁定指令 ({state.you.committedOrdersToday.length})</span>
+              <span className="text-muted font-mono" style={{ fontSize: 10.5 }}>IRREVERSIBLE · SETTLED AT 09:30</span>
             </div>
             {state.you.committedOrdersToday.length === 0 ? (
               <div className="text-muted">今日尚未提交任何时间线指令。</div>
@@ -362,7 +579,7 @@ export const TradingView: React.FC<TradingViewProps> = ({
                       <tr key={o.id}>
                         <td className="text-cyan">{o.time} (N{o.node})</td>
                         <td style={{ fontWeight: 700 }}>{o.stockId}</td>
-                        <td style={{ color: o.quantity > 0 ? 'var(--emerald)' : 'var(--magenta)', fontWeight: 700 }}>
+                        <td style={{ color: o.quantity > 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)', fontWeight: 700 }}>
                           {o.quantity > 0 ? `买入/平空 +${o.quantity}` : `卖出/做空 ${o.quantity}`}
                         </td>
                         <td className="text-amber">等待 09:30 重放结算</td>
@@ -381,28 +598,34 @@ export const TradingView: React.FC<TradingViewProps> = ({
             <div className="panel">
               <div className="panel-header">
                 <span>HISTORICAL BRIEFING // 原始历史简报</span>
-                <span className="badge badge-amber">NODE 15:00 NEXT</span>
+                <span className="badge badge-amber">15:00 NEXT</span>
               </div>
               <p className="text-secondary" style={{ marginTop: 0 }}>
-                所有参与者刚刚读取了完全相同的今日原始行情。请观察各标的的原始走势与市场冲击敏感度 λ，思考对手会在哪些节点出手！
+                所有参与者刚刚读取了完全相同的今日原始行情。请观察各标的的原始走势与市场冲击敏感度 λ，预判对手会在哪些节点出手！
               </p>
               <div style={{ display: 'grid', gap: 6, marginBottom: 14 }}>
                 {state.stocks.map((s) => (
                   <div
                     key={s.spec.id}
+                    className="tenet-stat-cell"
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      padding: '6px 8px',
-                      border: '1px solid var(--border-dim)',
-                      borderRadius: 4,
-                      background: '#070b12'
+                      alignItems: 'center',
+                      padding: '7px 10px'
                     }}
                   >
                     <span>
-                      <strong className="text-cyan">{s.spec.ticker}</strong> {s.spec.name} (λ={s.spec.lambda})
+                      <strong className="text-cyan">{s.spec.ticker}</strong> {s.spec.name}{' '}
+                      <span className="text-muted font-mono">(λ={s.spec.lambda})</span>
                     </span>
-                    <span style={{ color: s.originalIntradayChangePct >= 0 ? 'var(--emerald)' : 'var(--magenta)', fontWeight: 700 }}>
+                    <span
+                      className="font-mono"
+                      style={{
+                        color: s.originalIntradayChangePct >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)',
+                        fontWeight: 700
+                      }}
+                    >
                       {s.openPrice.toFixed(1)} → {s.originalClosePrice.toFixed(1)} ({s.originalIntradayChangePct >= 0 ? '+' : ''}
                       {s.originalIntradayChangePct.toFixed(1)}%)
                     </span>
@@ -411,14 +634,14 @@ export const TradingView: React.FC<TradingViewProps> = ({
               </div>
 
               <button
-                className="btn btn-primary"
-                style={{ width: '100%', padding: '12px 14px', fontSize: 13 }}
+                className="btn btn-primary btn-sheen"
+                style={{ width: '100%', padding: '12px 14px', fontSize: 12.5 }}
                 disabled={submitting || state.you.ready || state.you.bankrupt}
                 onClick={() => void handleLockNode()}
               >
                 {state.you.ready
                   ? '✓ READY — 等待其他玩家进入 15:00...'
-                  : '▶ READY TO ENTER 15:00 // 准备开始逆时交易'}
+                  : '◄ ENTER BLUE ROOM 15:00 // 开启逆时交易'}
               </button>
             </div>
           ) : (
@@ -429,51 +652,43 @@ export const TradingView: React.FC<TradingViewProps> = ({
               </div>
 
               {state.you.bankrupt ? (
-                <div style={{ padding: 14, border: '1px solid var(--magenta)', borderRadius: 4, color: '#ff66a8' }}>
+                <div style={{ padding: 14, border: '1px solid var(--magenta)', borderRadius: 2, color: 'var(--magenta-bright)' }}>
                   你的资金已耗尽（破产清算），本局剩余时间节点将自动跳过观察。
                 </div>
               ) : (
                 <>
-                  <div
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 4,
-                      border: '1px solid var(--border-dim)',
-                      background: '#070b12',
-                      marginBottom: 12,
-                      fontSize: 11.5
-                    }}
-                  >
-                    <div className="text-secondary">
-                      单节点上限: ±{maxNode} 股 · 当前标的持仓: <strong>{selectedPos}</strong> / ±{maxPos}
+                  <div className="tenet-stat-cell" style={{ marginBottom: 12, fontSize: 11.5 }}>
+                    <div className="text-secondary font-mono">
+                      单节点上限 ±{maxNode} · 当前持仓 <strong className="text-primary">{selectedPos}</strong> / ±{maxPos}
                     </div>
-                    <div className="text-muted" style={{ marginTop: 2 }}>
+                    <div className="text-muted" style={{ marginTop: 3 }}>
                       {originalEdge >= 0
-                        ? `原始曲线低于开盘 ¥${originalEdge.toFixed(2)}（表面利好买入；若众筹买盘过重则会推高成交价）`
-                        : `原始曲线高于开盘 ¥${Math.abs(originalEdge).toFixed(2)}（表面利好做空；若众筹做空过重则会压低成交价）`}
+                        ? `原始曲线低于开盘 ¥${originalEdge.toFixed(2)}（表面利好买入；众筹买盘过重将推高成交价）`
+                        : `原始曲线高于开盘 ¥${Math.abs(originalEdge).toFixed(2)}（表面利好做空；众筹做空过重将压低成交价）`}
                     </div>
                   </div>
 
-                  {/* Quick Delta Controls */}
-                  <div className="label">调整本节点下单量 ({selectedStock.spec.ticker})</div>
+                  {/* Quick Delta Readout */}
+                  <div className="label">下单量控制 ({selectedStock.spec.ticker})</div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                     <span
+                      className="font-mono"
                       style={{
-                        fontSize: 22,
-                        fontWeight: 800,
+                        fontSize: 21,
+                        fontWeight: 700,
                         color:
-                          selectedDraftQty > 0
-                            ? 'var(--emerald)'
-                            : selectedDraftQty < 0
-                            ? 'var(--magenta)'
+                          clampedDraft > 0
+                            ? 'var(--emerald-bright)'
+                            : clampedDraft < 0
+                            ? 'var(--magenta-bright)'
                             : 'var(--text-secondary)'
                       }}
                     >
-                      {selectedDraftQty > 0
-                        ? `+${selectedDraftQty} 股 (买入/平空)`
-                        : selectedDraftQty < 0
-                        ? `${selectedDraftQty} 股 (卖出/做空)`
-                        : '0 股 (观望 HOLD)'}
+                      {clampedDraft > 0
+                        ? `+${clampedDraft} 股 (买入)`
+                        : clampedDraft < 0
+                        ? `${clampedDraft} 股 (做空)`
+                        : '0 股 (HOLD)'}
                     </span>
                     {selectedPos !== 0 && (
                       <button
@@ -482,14 +697,35 @@ export const TradingView: React.FC<TradingViewProps> = ({
                         disabled={state.you.ready}
                         onClick={() => {
                           synth.playClick();
-                          setDraftQty(
-                            selectedStock.spec.id,
-                            Math.max(minAllowedDelta, Math.min(maxAllowedDelta, -selectedPos))
-                          );
+                          setDraftQty(selectedStock.spec.id, closePosDelta);
                         }}
                       >
-                        平仓 CLOSE ({-selectedPos})
+                        平仓 ({closePosDelta > 0 ? `+${closePosDelta}` : closePosDelta})
                       </button>
+                    )}
+                  </div>
+
+                  {/* Bidirectional Zero-Center Visual Energy Bar */}
+                  <div className="bidir-meter" aria-hidden="true">
+                    <div className="bidir-zero" />
+                    {sellPct > 0 && (
+                      <div
+                        className="bidir-fill-sell"
+                        style={{ right: '50%', width: `${sellPct}%` }}
+                      />
+                    )}
+                    {buyPct > 0 && (
+                      <div
+                        className="bidir-fill-buy"
+                        style={{ left: '50%', width: `${buyPct}%` }}
+                      />
+                    )}
+                    {selectedPos !== 0 && (
+                      <div
+                        className="bidir-close-mark"
+                        style={{ left: `${Math.max(2, Math.min(98, closeMarkLeftPct))}%` }}
+                        title="平仓零位刻度"
+                      />
                     )}
                   </div>
 
@@ -500,9 +736,39 @@ export const TradingView: React.FC<TradingViewProps> = ({
                     max={maxAllowedDelta}
                     step={1}
                     disabled={state.you.ready}
-                    value={Math.max(minAllowedDelta, Math.min(maxAllowedDelta, selectedDraftQty))}
+                    value={clampedDraft}
                     onChange={(e) => setDraftQty(selectedStock.spec.id, Number(e.target.value))}
                   />
+
+                  {/* Single-Player Causal Impact Preview */}
+                  <div
+                    className="font-mono"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: 10.5,
+                      marginTop: 6,
+                      padding: '5px 8px',
+                      background: 'rgba(6, 9, 14, 0.72)',
+                      border: '1px solid var(--border-dim)',
+                      borderRadius: 2
+                    }}
+                  >
+                    <span className="text-muted">单人因果冲击预估:</span>
+                    <span
+                      style={{
+                        color:
+                          clampedDraft > 0
+                            ? 'var(--emerald-bright)'
+                            : clampedDraft < 0
+                            ? 'var(--magenta-bright)'
+                            : 'var(--text-muted)'
+                      }}
+                    >
+                      成交 {selfExecShift >= 0 ? '+' : ''}¥{selfExecShift.toFixed(2)} · 后续{' '}
+                      {selfCurveShift >= 0 ? '+' : ''}¥{selfCurveShift.toFixed(2)}
+                    </span>
+                  </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 5, marginTop: 10 }}>
                     <button className="btn btn-sm btn-magenta" disabled={state.you.ready} onClick={() => setDraftQty(selectedStock.spec.id, minAllowedDelta)}>
@@ -524,29 +790,31 @@ export const TradingView: React.FC<TradingViewProps> = ({
 
                   {/* Portfolio Quota Bars */}
                   <div style={{ marginTop: 14, display: 'grid', gap: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-                      <span className="text-secondary">总风险敞口 GROSS EXPOSURE</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5 }} className="font-mono">
+                      <span className="text-secondary">GROSS EXPOSURE // 总风险敞口</span>
                       <span>{state.you.grossPosition} / {state.you.maxGrossPosition}</span>
                     </div>
-                    <div style={{ height: 5, background: '#070b12', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ height: 4, background: '#06090e', borderRadius: 1, overflow: 'hidden' }}>
                       <div
                         style={{
                           width: `${Math.min(100, (state.you.grossPosition / state.you.maxGrossPosition) * 100)}%`,
                           height: '100%',
-                          background: 'var(--cyan)'
+                          background: 'var(--cyan)',
+                          transition: 'width 0.25s ease'
                         }}
                       />
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-                      <span className="text-secondary">今日成交额度 DAILY VOLUME</span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5 }} className="font-mono">
+                      <span className="text-secondary">DAILY VOLUME // 今日成交额度</span>
                       <span>{state.you.dailyVolumeUsed} / {state.you.maxDailyVolume}</span>
                     </div>
-                    <div style={{ height: 5, background: '#070b12', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ height: 4, background: '#06090e', borderRadius: 1, overflow: 'hidden' }}>
                       <div
                         style={{
                           width: `${Math.min(100, (state.you.dailyVolumeUsed / state.you.maxDailyVolume) * 100)}%`,
                           height: '100%',
-                          background: 'var(--amber)'
+                          background: 'var(--amber)',
+                          transition: 'width 0.25s ease'
                         }}
                       />
                     </div>
@@ -567,15 +835,16 @@ export const TradingView: React.FC<TradingViewProps> = ({
                               justifyContent: 'space-between',
                               alignItems: 'center',
                               fontSize: 12,
-                              padding: '4px 8px',
-                              borderRadius: 3,
-                              background: '#070b12',
+                              padding: '5px 8px',
+                              borderRadius: 2,
+                              background: '#06090e',
                               border: '1px solid var(--border-dim)'
                             }}
+                            className="font-mono"
                           >
                             <span>
                               <strong className="text-cyan">{o.stockId}</strong>{' '}
-                              <span style={{ color: o.quantity > 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
+                              <span style={{ color: o.quantity > 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)' }}>
                                 {o.quantity > 0 ? `+${o.quantity} 股` : `${o.quantity} 股`}
                               </span>
                             </span>
@@ -594,14 +863,14 @@ export const TradingView: React.FC<TradingViewProps> = ({
                   </div>
 
                   {!validation.valid && (
-                    <div style={{ marginTop: 10, color: 'var(--magenta)', fontSize: 11.5 }}>
+                    <div style={{ marginTop: 10, color: 'var(--magenta-bright)', fontSize: 11.5 }}>
                       ⚠ {validation.error}
                     </div>
                   )}
 
                   <button
-                    className={`btn ${draftOrdersArray.length > 0 ? 'btn-primary' : 'btn-amber'}`}
-                    style={{ width: '100%', padding: '12px 14px', marginTop: 14, fontSize: 13 }}
+                    className={`btn btn-sheen ${draftOrdersArray.length > 0 ? 'btn-primary' : 'btn-amber'}`}
+                    style={{ width: '100%', padding: '12px 14px', marginTop: 14, fontSize: 12.5 }}
                     disabled={submitting || state.you.ready || !validation.valid}
                     onClick={() => void handleLockNode()}
                   >
@@ -609,7 +878,7 @@ export const TradingView: React.FC<TradingViewProps> = ({
                       ? `✓ LOCKED ${state.currentTimeLabel} — 等待其他玩家...`
                       : draftOrdersArray.length > 0
                       ? `⚡ COMMIT & LOCK ${state.currentTimeLabel} (${draftOrdersArray.length} 笔)`
-                      : `⏭ HOLD & LOCK ${state.currentTimeLabel} (观望)`}
+                      : `◄ HOLD & LOCK ${state.currentTimeLabel} (观望)`}
                   </button>
                 </>
               )}

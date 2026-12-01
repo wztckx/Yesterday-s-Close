@@ -7,6 +7,9 @@ import type {
   PlayerGameStateView
 } from '../../shared/types.js';
 import { synth } from '../audio/synth.js';
+import { ChronoGyro3D } from './ChronoGyro3D.js';
+import { DossierHeaderCrest } from './ChronoEmblems.js';
+import { TiltCard3D } from './TiltCard3D.js';
 
 interface LobbyViewProps {
   state: PlayerGameStateView | null;
@@ -35,6 +38,14 @@ const ARCHETYPES: BotArchetype[] = [
   'hedger'
 ];
 
+const ARCHETYPE_GLYPH: Record<BotArchetype, { glyph: string; color: string }> = {
+  arbitrageur: { glyph: '◈', color: 'var(--cyan-bright)' },
+  contrarian: { glyph: '⇄', color: 'var(--magenta-bright)' },
+  manipulator: { glyph: '⚡', color: 'var(--amber-bright)' },
+  late_mover: { glyph: '⧗', color: 'var(--emerald-bright)' },
+  hedger: { glyph: '⛨', color: 'var(--text-secondary)' }
+};
+
 export const LobbyView: React.FC<LobbyViewProps> = ({
   state,
   onCreateGame,
@@ -48,7 +59,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 }) => {
   const [rooms, setRooms] = useState<GameListItem[]>([]);
   const [playerName, setPlayerName] = useState('Trader-01');
-  const [roomName, setRoomName] = useState('CHRONO-ARENA');
+  const [roomName, setRoomName] = useState('FREEPORT-01');
   const [joinCode, setJoinCode] = useState('');
   const [totalDays, setTotalDays] = useState(5);
   const [nodeDurationSec, setNodeDurationSec] = useState(18);
@@ -82,7 +93,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     setBusy(true);
     try {
       await onCreateGame({
-        roomName: roomName.trim() || 'CHRONO-ARENA',
+        roomName: roomName.trim() || 'FREEPORT-01',
         playerName: playerName.trim(),
         totalDays,
         nodeDurationSec,
@@ -106,332 +117,400 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   };
 
   return (
-    <div style={{ maxWidth: 1180, width: '100%', margin: '0 auto', padding: '20px 18px 40px' }}>
-      {/* Hero Glitch Banner */}
-      <div
-        className="panel"
-        style={{
-          marginBottom: 18,
-          borderColor: 'var(--cyan)',
-          background:
-            'linear-gradient(120deg, rgba(0, 240, 255, 0.08), rgba(10, 15, 24, 0.96) 48%, rgba(255, 0, 110, 0.08))'
-        }}
-      >
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-              <span className="badge badge-cyan">CHRONO-TERMINAL v0.1</span>
-              <span className="badge badge-magenta">TIME-TRAVEL FINANCIAL THEORY</span>
+    <div
+      style={{
+        position: 'relative',
+        zIndex: 1,
+        maxWidth: 1180,
+        width: '100%',
+        margin: '0 auto',
+        padding: '18px 18px 44px'
+      }}
+    >
+      {/* Top Twin Time-Flow Crest */}
+      <DossierHeaderCrest
+        kicker="PROLOGUE // TEMPORAL PINCER PROTOCOL"
+        title="YESTERDAY'S CLOSE"
+        subtitleZh="《昨日收盘》 · 逆时金融博弈终端"
+      />
+
+      {/* Oslo Freeport Ornate Hero Banner with Interactive 3D Gyroscope */}
+      <div className="panel-ornate" style={{ marginBottom: 18 }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 18
+          }}
+        >
+          <div style={{ flex: '1 1 460px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+              <span className="badge badge-cyan">◄ BLUE ROOM · INVERTED</span>
+              <span className="badge badge-amber">ANCHOR 09:30</span>
+              <span className="badge badge-magenta">RED ROOM · FORWARD ►</span>
             </div>
-            <h1
-              className="glitch-text"
-              data-text="YESTERDAY'S CLOSE // 《昨日收盘》"
-              style={{ margin: '4px 0 8px', fontSize: 28, letterSpacing: '0.06em' }}
+            <div
+              style={{
+                color: 'var(--gold-bright)',
+                fontSize: 15,
+                fontWeight: 500,
+                borderLeft: '2px solid var(--gold-mid)',
+                paddingLeft: 12,
+                lineHeight: 1.6
+              }}
             >
-              YESTERDAY&apos;S CLOSE // 《昨日收盘》
-            </h1>
-            <div style={{ color: 'var(--amber)', fontSize: 13.5, fontWeight: 600 }}>
               「你知道明天的股价。他们也知道。所以，明天已经不是原来的明天了。」
+            </div>
+            <div className="text-secondary" style={{ fontSize: 12, marginTop: 6, paddingLeft: 14 }}>
+              全员共享同一份历史曲线，从 15:00 逆行交易至 09:30，再由开盘锚点正向重放、彼此改写成交价。
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+              <button className="btn btn-amber" onClick={() => { synth.playClick(); onOpenRulesModal(); }}>
+                [?] PROTOCOL // 规则说明
+              </button>
+              <button className="btn btn-magenta" onClick={() => { synth.playClick(); onOpenAgentModal(); }}>
+                [AI] UPLINK // 接入大模型 · MCP · API
+              </button>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn" onClick={() => { synth.playClick(); onOpenRulesModal(); }}>
-              [?] 规则说明 RULES
-            </button>
-            <button className="btn btn-magenta" onClick={() => { synth.playClick(); onOpenAgentModal(); }}>
-              [AI] 接入大模型 / MCP / API
-            </button>
+          {/* Interactive 3D Pincer Gyroscope Core */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              padding: '2px 10px'
+            }}
+          >
+            <ChronoGyro3D mode="pincer" disturbance={0.18} size={126} interactive />
+            <div
+              className="font-mono text-muted"
+              style={{ fontSize: 9.5, letterSpacing: '0.16em', marginTop: 4 }}
+            >
+              TURNSTILE CORE · 3D
+            </div>
           </div>
         </div>
       </div>
 
-      {!state ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
-          {/* Create Room */}
-          <form className="panel" onSubmit={handleCreate}>
-            <div className="panel-header">
-              <span>CREATE TIMELINE ROOM // 创建时间线对局</span>
-              <span className="badge badge-emerald">NEW JUMP</span>
-            </div>
-
-            <div style={{ display: 'grid', gap: 10 }}>
-              <div>
-                <label className="label">你的代号 CALLSIGN</label>
-                <input
-                  className="input"
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  maxLength={24}
-                  placeholder="Trader-01"
-                  required
-                />
+        {!state ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
+            {/* Create Room */}
+            <form className="panel" onSubmit={handleCreate}>
+              <div className="panel-header">
+                <span>CREATE TIMELINE // 创建时间线对局</span>
+                <span className="badge badge-cyan">BLUE ROOM</span>
               </div>
 
-              <div>
-                <label className="label">房间名称 ROOM NAME</label>
-                <input
-                  className="input"
-                  value={roomName}
-                  onChange={(e) => setRoomName(e.target.value)}
-                  maxLength={32}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+              <div style={{ display: 'grid', gap: 11 }}>
                 <div>
-                  <label className="label">交易天数 DAYS</label>
-                  <select className="select" value={totalDays} onChange={(e) => setTotalDays(Number(e.target.value))}>
-                    <option value={1}>1 天 (速战)</option>
-                    <option value={3}>3 天</option>
-                    <option value={5}>5 天 (标准周)</option>
-                  </select>
+                  <label className="label">你的代号 CALLSIGN</label>
+                  <input
+                    className="input"
+                    value={playerName}
+                    onChange={(e) => setPlayerName(e.target.value)}
+                    maxLength={24}
+                    placeholder="Trader-01"
+                    required
+                  />
                 </div>
+
                 <div>
-                  <label className="label">单节点秒数 TIMER</label>
-                  <select
-                    className="select"
-                    value={nodeDurationSec}
-                    onChange={(e) => setNodeDurationSec(Number(e.target.value))}
+                  <label className="label">房间名称 ROOM NAME</label>
+                  <input
+                    className="input"
+                    value={roomName}
+                    onChange={(e) => setRoomName(e.target.value)}
+                    maxLength={32}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label className="label">交易天数 DAYS</label>
+                    <select className="select" value={totalDays} onChange={(e) => setTotalDays(Number(e.target.value))}>
+                      <option value={1}>1 天 (速战)</option>
+                      <option value={3}>3 天</option>
+                      <option value={5}>5 天 (标准周)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">单节点秒数 TIMER</label>
+                    <select
+                      className="select"
+                      value={nodeDurationSec}
+                      onChange={(e) => setNodeDurationSec(Number(e.target.value))}
+                    >
+                      <option value={12}>12 秒 (快节奏)</option>
+                      <option value={18}>18 秒 (标准)</option>
+                      <option value={30}>30 秒 (深思)</option>
+                      <option value={0}>不限时 (人机/AI慢思考)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">信息公开 INFO</label>
+                    <select className="select" value={infoMode} onChange={(e) => setInfoMode(e.target.value as InfoMode)}>
+                      <option value="partial">部分公开 (推荐)</option>
+                      <option value="open">完全公开净量</option>
+                      <option value="hidden">完全隐藏盲押</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 4 }}>
+                  <input
+                    type="checkbox"
+                    checked={fillBotsOnCreate}
+                    onChange={(e) => setFillBotsOnCreate(e.target.checked)}
+                  />
+                  <span className="text-secondary">自动填充 4 名不同流派的内置 AI 对手 (即开即玩)</span>
+                </label>
+
+                <button
+                  className="btn btn-primary btn-sheen"
+                  type="submit"
+                  disabled={busy}
+                  style={{ marginTop: 6, padding: '11px 14px' }}
+                >
+                  {busy ? 'INITIALIZING TURNSTILE...' : '◄ CREATE & ENTER ROOM // 创建并进入'}
+                </button>
+              </div>
+            </form>
+
+            {/* Join / Browse Active Rooms */}
+            <div className="panel">
+              <div className="panel-header">
+                <span>ACTIVE TIMELINES // 加入已有对局</span>
+                <button className="btn btn-sm" onClick={() => { synth.playClick(); void fetchRooms(); }}>
+                  REFRESH
+                </button>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label className="label">输入房间号 ROOM CODE</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="input"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                    placeholder="YC-XXXX"
+                  />
+                  <button
+                    className="btn btn-emerald"
+                    type="button"
+                    disabled={busy || !joinCode.trim()}
+                    onClick={() => void handleJoin(joinCode)}
                   >
-                    <option value={12}>12 秒 (快节奏)</option>
-                    <option value={18}>18 秒 (标准)</option>
-                    <option value={30}>30 秒 (深思)</option>
-                    <option value={0}>不限时 (人机/AI慢思考)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label">信息公开 INFO</label>
-                  <select className="select" value={infoMode} onChange={(e) => setInfoMode(e.target.value as InfoMode)}>
-                    <option value="partial">部分公开 (推荐)</option>
-                    <option value="open">完全公开净量</option>
-                    <option value="hidden">完全隐藏盲押</option>
-                  </select>
+                    JOIN
+                  </button>
                 </div>
               </div>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 4 }}>
-                <input
-                  type="checkbox"
-                  checked={fillBotsOnCreate}
-                  onChange={(e) => setFillBotsOnCreate(e.target.checked)}
-                />
-                <span className="text-secondary">自动填充 4 名不同流派的内置 AI 对手 (即开即玩)</span>
-              </label>
-
-              <button className="btn btn-primary" type="submit" disabled={busy} style={{ marginTop: 6, padding: '10px 14px' }}>
-                {busy ? 'INITIALIZING...' : '▶ CREATE & ENTER ROOM // 创建并进入'}
-              </button>
+              <div className="label">OPEN ROOMS ({rooms.length})</div>
+              {rooms.length === 0 ? (
+                <div
+                  className="text-muted"
+                  style={{
+                    padding: '22px 10px',
+                    border: '1px dashed var(--border-dim)',
+                    borderRadius: 2,
+                    textAlign: 'center'
+                  }}
+                >
+                  当前暂无活跃房间，左侧可一键创建新时间线对局。
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
+                  {rooms.map((room) => (
+                    <div
+                      key={room.gameId}
+                      className="tenet-stat-cell"
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '8px 10px'
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700 }}>
+                          <span className="text-cyan">{room.gameId}</span> · {room.name}
+                        </div>
+                        <div className="text-secondary font-mono" style={{ fontSize: 11 }}>
+                          {room.phase} · {room.playerCount}/{room.maxPlayers} 玩家 · {room.config.totalDays}天 ·{' '}
+                          {room.config.infoMode.toUpperCase()}
+                        </div>
+                      </div>
+                      <button
+                        className="btn btn-sm btn-primary"
+                        disabled={busy || room.phase !== 'LOBBY' || room.playerCount >= room.maxPlayers}
+                        onClick={() => void handleJoin(room.gameId)}
+                      >
+                        {room.phase === 'LOBBY' ? 'JOIN' : room.phase}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-          </form>
-
-          {/* Join / Browse Active Rooms */}
+          </div>
+        ) : (
+          /* In-Room Lobby */
           <div className="panel">
             <div className="panel-header">
-              <span>JOIN ACTIVE TIMELINE // 加入已有对局</span>
-              <button className="btn btn-sm" onClick={() => { synth.playClick(); void fetchRooms(); }}>
-                REFRESH
-              </button>
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <label className="label">输入房间号 ROOM CODE</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span>FREEPORT LOBBY // {state.gameName}</span>
+                <span className="badge badge-cyan">CODE: {state.gameId}</span>
+                <span className="badge badge-amber">{state.totalDays} DAYS</span>
+                <span className="badge">
+                  TIMER: {state.config.nodeDurationSec === 0 ? 'UNLIMITED' : `${state.config.nodeDurationSec}s`}
+                </span>
+                <span className="badge badge-magenta">INFO: {state.config.infoMode.toUpperCase()}</span>
+              </div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  className="input"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                  placeholder="YC-XXXX"
-                />
-                <button
-                  className="btn btn-emerald"
-                  type="button"
-                  disabled={busy || !joinCode.trim()}
-                  onClick={() => void handleJoin(joinCode)}
-                >
-                  JOIN
+                <button className="btn btn-sm btn-magenta" onClick={() => { synth.playClick(); onOpenAgentModal(); }}>
+                  + INVITE AI AGENT / MCP
+                </button>
+                <button className="btn btn-sm" onClick={() => { synth.playClick(); onLeaveSession(); }}>
+                  LEAVE
                 </button>
               </div>
             </div>
 
-            <div className="label">OPEN ROOMS ({rooms.length})</div>
-            {rooms.length === 0 ? (
-              <div className="text-muted" style={{ padding: '18px 8px', border: '1px dashed var(--border-dim)', borderRadius: 4, textAlign: 'center' }}>
-                当前暂无活跃房间，左侧可一键创建对局。
-              </div>
-            ) : (
-              <div style={{ display: 'grid', gap: 8, maxHeight: 260, overflowY: 'auto' }}>
-                {rooms.map((room) => (
-                  <div
-                    key={room.gameId}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '8px 10px',
-                      borderRadius: 4,
-                      border: '1px solid var(--border-dim)',
-                      background: 'rgba(5, 8, 15, 0.85)'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700 }}>
-                        <span className="text-cyan">{room.gameId}</span> · {room.name}
-                      </div>
-                      <div className="text-secondary" style={{ fontSize: 11 }}>
-                        {room.phase} · {room.playerCount}/{room.maxPlayers} 玩家 · {room.config.totalDays}天 ·{' '}
-                        {room.config.infoMode.toUpperCase()}
-                      </div>
-                    </div>
-                    <button
-                      className="btn btn-sm btn-primary"
-                      disabled={busy || room.phase !== 'LOBBY' || room.playerCount >= room.maxPlayers}
-                      onClick={() => void handleJoin(room.gameId)}
-                    >
-                      {room.phase === 'LOBBY' ? 'JOIN' : room.phase}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        /* In-Room Lobby */
-        <div className="panel">
-          <div className="panel-header">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span>LOBBY // {state.gameName}</span>
-              <span className="badge badge-cyan">ROOM CODE: {state.gameId}</span>
-              <span className="badge badge-amber">{state.totalDays} DAYS</span>
-              <span className="badge">
-                TIMER: {state.config.nodeDurationSec === 0 ? 'UNLIMITED (MANUAL)' : `${state.config.nodeDurationSec}s / NODE`}
-              </span>
-              <span className="badge badge-magenta">INFO: {state.config.infoMode.toUpperCase()}</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="btn btn-sm btn-magenta" onClick={() => { synth.playClick(); onOpenAgentModal(); }}>
-                + INVITE AI AGENT / MCP
-              </button>
-              <button className="btn btn-sm" onClick={() => { synth.playClick(); onLeaveSession(); }}>
-                LEAVE ROOM
-              </button>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
-            {/* Players Roster */}
-            <div>
-              <div className="label">PARTICIPANTS ({state.players.length}/{state.config.maxPlayers})</div>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>代号</th>
-                    <th>类型</th>
-                    <th>流派 / 备注</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {state.players.map((p) => (
-                    <tr key={p.id}>
-                      <td style={{ fontWeight: 700 }}>
-                        {p.name}{' '}
-                        {p.id === state.you.id && <span className="badge badge-cyan">YOU</span>}{' '}
-                        {p.isHost && <span className="badge badge-amber">HOST</span>}
-                      </td>
-                      <td>
-                        {p.kind === 'human' && <span className="badge badge-emerald">HUMAN GUI</span>}
-                        {p.kind === 'ai_agent' && <span className="badge badge-magenta">AI AGENT</span>}
-                        {p.kind === 'bot' && <span className="badge">BUILTIN BOT</span>}
-                      </td>
-                      <td className="text-secondary">
-                        {p.botArchetype ? BOT_ARCHETYPE_META[p.botArchetype].labelZh : p.kind === 'ai_agent' ? 'External API / MCP' : 'Web Terminal'}
-                      </td>
-                      <td>
-                        {(state.you.isHost || p.kind === 'bot') && p.id !== state.you.id && (
-                          <button
-                            className="btn btn-sm btn-magenta"
-                            onClick={() => { synth.playClick(); void onRemovePlayer(p.id); }}
-                          >
-                            REMOVE
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Add Bots & Start Controls */}
-            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
+              {/* Players Roster */}
               <div>
-                <div className="label">DEPLOY BUILT-IN AI OPPONENTS // 添加内置 AI 对手</div>
-                <div style={{ display: 'grid', gap: 6 }}>
-                  {ARCHETYPES.map((arch) => {
-                    const meta = BOT_ARCHETYPE_META[arch];
-                    return (
-                      <div
-                        key={arch}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 8,
-                          padding: '6px 10px',
-                          border: '1px solid var(--border-dim)',
-                          borderRadius: 4,
-                          background: 'rgba(5, 8, 15, 0.7)'
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600, color: 'var(--cyan)' }}>{meta.labelZh}</div>
-                          <div className="text-muted" style={{ fontSize: 11 }}>{meta.summary}</div>
-                        </div>
-                        <button
-                          className="btn btn-sm"
-                          disabled={state.players.length >= state.config.maxPlayers}
-                          onClick={() => { synth.playClick(); void onAddBot(arch); }}
-                        >
-                          + ADD
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                <div className="label">OPERATIVES ({state.players.length}/{state.config.maxPlayers})</div>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>代号</th>
+                      <th>类型</th>
+                      <th>流派 / 备注</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {state.players.map((p) => (
+                      <tr key={p.id}>
+                        <td style={{ fontWeight: 700 }}>
+                          {p.name}{' '}
+                          {p.id === state.you.id && <span className="badge badge-cyan">YOU</span>}{' '}
+                          {p.isHost && <span className="badge badge-amber">HOST</span>}
+                        </td>
+                        <td>
+                          {p.kind === 'human' && <span className="badge badge-emerald">HUMAN</span>}
+                          {p.kind === 'ai_agent' && <span className="badge badge-magenta">AI AGENT</span>}
+                          {p.kind === 'bot' && <span className="badge">BOT</span>}
+                        </td>
+                        <td className="text-secondary">
+                          {p.botArchetype
+                            ? `${ARCHETYPE_GLYPH[p.botArchetype].glyph} ${BOT_ARCHETYPE_META[p.botArchetype].labelZh}`
+                            : p.kind === 'ai_agent'
+                            ? 'External API / MCP'
+                            : 'Web Terminal'}
+                        </td>
+                        <td>
+                          {(state.you.isHost || p.kind === 'bot') && p.id !== state.you.id && (
+                            <button
+                              className="btn btn-sm btn-magenta"
+                              onClick={() => { synth.playClick(); void onRemovePlayer(p.id); }}
+                            >
+                              REMOVE
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
 
-              <div
-                style={{
-                  borderTop: '1px solid var(--border-dim)',
-                  paddingTop: 12,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 10
-                }}
-              >
-                <div className="text-secondary" style={{ fontSize: 11.5 }}>
-                  {state.players.length < 2
-                    ? '至少需要 2 名玩家才可开启时间跃迁。'
-                    : state.you.isHost
-                    ? '所有玩家就位。随时可开启 15:00 逆时交易！'
-                    : '等待房主启动时间跃迁…'}
+              {/* Add Bots & Start Controls */}
+              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
+                <div>
+                  <div className="label">DEPLOY BUILT-IN AI OPERATIVES // 添加内置 AI 对手</div>
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    {ARCHETYPES.map((arch) => {
+                      const meta = BOT_ARCHETYPE_META[arch];
+                      const visual = ARCHETYPE_GLYPH[arch];
+                      return (
+                        <TiltCard3D
+                          key={arch}
+                          maxTilt={4}
+                          accentColor="rgba(56, 189, 248, 0.16)"
+                          style={{
+                            padding: '7px 10px',
+                            border: '1px solid var(--border-dim)',
+                            borderRadius: 2,
+                            background: 'rgba(6, 9, 14, 0.78)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <span
+                                style={{
+                                  fontSize: 16,
+                                  color: visual.color,
+                                  width: 22,
+                                  textAlign: 'center',
+                                  flexShrink: 0
+                                }}
+                              >
+                                {visual.glyph}
+                              </span>
+                              <div>
+                                <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{meta.labelZh}</div>
+                                <div className="text-muted" style={{ fontSize: 11 }}>{meta.summary}</div>
+                              </div>
+                            </div>
+                            <button
+                              className="btn btn-sm"
+                              disabled={state.players.length >= state.config.maxPlayers}
+                              onClick={() => { synth.playClick(); void onAddBot(arch); }}
+                            >
+                              + ADD
+                            </button>
+                          </div>
+                        </TiltCard3D>
+                      );
+                    })}
+                  </div>
                 </div>
-                <button
-                  className="btn btn-primary"
-                  style={{ padding: '10px 18px', fontSize: 13 }}
-                  disabled={!state.you.isHost || state.players.length < 2}
-                  onClick={() => { synth.playNodeLock(); void onStartGame(); }}
+
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border-dim)',
+                    paddingTop: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10
+                  }}
                 >
-                  ▶ INITIATE JUMP // 开启对局
-                </button>
+                  <div className="text-secondary" style={{ fontSize: 11.5 }}>
+                    {state.players.length < 2
+                      ? '至少需要 2 名玩家才可开启时间跃迁。'
+                      : state.you.isHost
+                      ? '所有玩家就位。随时可启动 15:00 逆时交易！'
+                      : '等待房主启动时间跃迁…'}
+                  </div>
+                  <button
+                    className="btn btn-primary btn-sheen"
+                    style={{ padding: '10px 18px', fontSize: 12.5 }}
+                    disabled={!state.you.isHost || state.players.length < 2}
+                    onClick={() => { synth.playNodeLock(); void onStartGame(); }}
+                  >
+                    ◄ INITIATE JUMP // 开启对局
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
     </div>
   );
 };

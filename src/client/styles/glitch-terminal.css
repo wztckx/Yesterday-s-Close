@@ -1,25 +1,65 @@
+/* ==========================================================================
+   YESTERDAY'S CLOSE // TENET x NEO-BLOOMBERG DESIGN SYSTEM (P0)
+   Blue Room (Inverted Entropy) · Red Room (Forward Causality) · Brass Anchor
+   ========================================================================== */
+
 :root {
-  --bg-void: #05070b;
-  --bg-panel: #0a0f18;
-  --bg-panel-elevated: #0f1624;
-  --bg-input: #070b12;
-  --border-dim: #1b283d;
-  --border-bright: #284166;
-  --cyan: #00f0ff;
-  --cyan-dim: rgba(0, 240, 255, 0.16);
-  --magenta: #ff006e;
-  --magenta-dim: rgba(255, 0, 110, 0.16);
-  --amber: #ffb000;
-  --amber-dim: rgba(255, 176, 0, 0.16);
-  --emerald: #00ff88;
-  --emerald-dim: rgba(0, 255, 136, 0.16);
-  --text-primary: #e6f1ff;
-  --text-secondary: #8ea4c4;
-  --text-muted: #566b8a;
+  /* Brutalist Graphite / Concrete Surfaces */
+  --bg-void: #06080b;
+  --bg-surface: #090c11;
+  --bg-panel: rgba(11, 15, 20, 0.88);
+  --bg-panel-solid: #0b0f14;
+  --bg-panel-elevated: #111720;
+  --bg-input: #070a0f;
+
+  /* Hairline Architectural Borders */
+  --border-dim: rgba(148, 163, 184, 0.14);
+  --border-bright: rgba(148, 163, 184, 0.28);
+  --border-bracket: rgba(148, 163, 184, 0.42);
+
+  /* TENET Cinematic Palette (Restrained & Surgical) */
+  --cyan: #38bdf8;
+  --cyan-bright: #7dd3fc;
+  --cyan-dim: rgba(56, 189, 248, 0.12);
+  --cyan-glow: rgba(56, 189, 248, 0.24);
+
+  --magenta: #f43f5e;
+  --magenta-bright: #fb7185;
+  --magenta-dim: rgba(244, 63, 94, 0.13);
+  --magenta-glow: rgba(244, 63, 94, 0.26);
+
+  --amber: #d4a259;
+  --amber-bright: #e9bf78;
+  --amber-dim: rgba(212, 162, 89, 0.13);
+
+  --emerald: #10b981;
+  --emerald-bright: #34d399;
+  --emerald-dim: rgba(16, 185, 129, 0.13);
+
+  /* Room Dynamic Accent (overridden by .tenet-room-*) */
+  --room-accent: var(--cyan);
+  --room-accent-dim: var(--cyan-dim);
+  --room-accent-glow: var(--cyan-glow);
+
+  /* Crisp Titanium Typography */
+  --text-primary: #eef2f6;
+  --text-secondary: #8b9bb4;
+  --text-muted: #52627a;
+
+  /* Font Stacks */
+  --font-display: 'Space Grotesk', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Noto Sans SC', 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+
+  /* Radii & Motion */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --ease-tactical: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -29,24 +69,123 @@ body,
   margin: 0;
   padding: 0;
   min-height: 100vh;
-  background: radial-gradient(circle at 18% 12%, rgba(0, 240, 255, 0.08), transparent 45%),
-    radial-gradient(circle at 82% 88%, rgba(255, 0, 110, 0.08), transparent 45%),
-    var(--bg-void);
+  background-color: var(--bg-void);
   color: var(--text-primary);
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 13px;
-  line-height: 1.45;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
 }
 
-/* CRT Scanlines & Vignette */
+code,
+pre,
+.font-mono,
+.data-table,
+.pip,
+.badge,
+.input,
+.select {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+code {
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: rgba(148, 163, 184, 0.1);
+  border: 1px solid var(--border-dim);
+  color: var(--cyan-bright);
+  font-size: 0.92em;
+}
+
+/* Custom Tactical Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-void);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 1px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.42);
+}
+
+/* ==========================================================================
+   TENET Ambient Room Shell (Pincer / Blue Room / Red Room / Brass Archive)
+   ========================================================================== */
+
 .crt-shell {
   position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background-color: var(--bg-void);
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+  transition: background 0.7s var(--ease-tactical);
 }
 
+/* Lobby: Split Red/Blue Proving Window */
+.crt-shell.tenet-room-pincer {
+  --room-accent: var(--cyan);
+  --room-accent-dim: var(--cyan-dim);
+  --room-accent-glow: var(--cyan-glow);
+  background-image:
+    radial-gradient(ellipse 52% 48% at 12% 10%, rgba(56, 189, 248, 0.11), transparent 65%),
+    radial-gradient(ellipse 52% 48% at 88% 88%, rgba(244, 63, 94, 0.1), transparent 65%),
+    radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Phase 1 & 2: Blue Room (Inverted Entropy 15:00 -> 09:30) */
+.crt-shell.tenet-room-blue {
+  --room-accent: var(--cyan);
+  --room-accent-dim: var(--cyan-dim);
+  --room-accent-glow: var(--cyan-glow);
+  background-image:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(56, 189, 248, 0.11), transparent 70%),
+    radial-gradient(ellipse 40% 36% at 92% 94%, rgba(212, 162, 89, 0.05), transparent 68%),
+    radial-gradient(rgba(148, 163, 184, 0.065) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Phase 3 & 4: Red Room (Forward Causality 09:30 -> 15:00) */
+.crt-shell.tenet-room-red {
+  --room-accent: var(--magenta);
+  --room-accent-dim: var(--magenta-dim);
+  --room-accent-glow: var(--magenta-glow);
+  background-image:
+    radial-gradient(ellipse 68% 44% at 50% 0%, rgba(244, 63, 94, 0.13), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 8% 92%, rgba(56, 189, 248, 0.06), transparent 68%),
+    radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Game Over: Freeport Brass Dossier */
+.crt-shell.tenet-room-brass {
+  --room-accent: var(--amber);
+  --room-accent-dim: var(--amber-dim);
+  --room-accent-glow: rgba(212, 162, 89, 0.22);
+  background-image:
+    radial-gradient(ellipse 62% 40% at 50% 0%, rgba(212, 162, 89, 0.11), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 15% 88%, rgba(56, 189, 248, 0.06), transparent 65%),
+    radial-gradient(ellipse 45% 40% at 85% 88%, rgba(244, 63, 94, 0.06), transparent 65%),
+    radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Subtle 35mm Optical Scanline & Anamorphic Vignette */
 .crt-shell::before {
   content: '';
   position: fixed;
@@ -55,10 +194,10 @@ body,
   z-index: 999;
   background: repeating-linear-gradient(
     to bottom,
-    rgba(255, 255, 255, 0.018) 0px,
-    rgba(255, 255, 255, 0.018) 1px,
+    rgba(255, 255, 255, 0.01) 0px,
+    rgba(255, 255, 255, 0.01) 1px,
     transparent 1px,
-    transparent 3px
+    transparent 4px
   );
   mix-blend-mode: overlay;
 }
@@ -69,16 +208,22 @@ body,
   inset: 0;
   pointer-events: none;
   z-index: 998;
-  background: radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.58) 100%);
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(2, 4, 8, 0.62) 100%);
 }
 
-/* Glitch Title & Effects */
+/* ==========================================================================
+   TENET Inversion Title Typography (Calm, Architectural, Razor-Sharp)
+   ========================================================================== */
+
 .glitch-text {
   position: relative;
   display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.14em;
   color: var(--text-primary);
-  text-shadow: -1.5px 0 var(--cyan), 1.5px 0 var(--magenta);
-  animation: glitch-jitter 4.5s infinite;
+  text-shadow: -1px 0 rgba(56, 189, 248, 0.55), 1px 0 rgba(244, 63, 94, 0.55);
+  animation: tenet-shimmer 7.5s infinite;
 }
 
 .glitch-text::before,
@@ -94,74 +239,112 @@ body,
 
 .glitch-text::before {
   color: var(--cyan);
+  opacity: 0.72;
   z-index: -1;
-  animation: glitch-slice-1 3.6s infinite linear alternate-reverse;
+  animation: tenet-slice-1 6.2s infinite linear alternate-reverse;
 }
 
 .glitch-text::after {
   color: var(--magenta);
+  opacity: 0.72;
   z-index: -2;
-  animation: glitch-slice-2 2.9s infinite linear alternate-reverse;
+  animation: tenet-slice-2 5.4s infinite linear alternate-reverse;
 }
 
-@keyframes glitch-jitter {
-  0%, 92%, 100% { transform: translate(0); }
-  93% { transform: translate(-2px, 1px); }
-  94% { transform: translate(2px, -1px); }
-  95% { transform: translate(0); }
-  97% { transform: translate(1px, 0); }
+@keyframes tenet-shimmer {
+  0%, 95%, 100% { transform: translate(0); }
+  96% { transform: translate(-1.5px, 0); }
+  97% { transform: translate(1.5px, 0); }
+  98% { transform: translate(0); }
 }
 
-@keyframes glitch-slice-1 {
-  0%, 88%, 100% { clip-path: inset(0 0 100% 0); transform: translate(0); }
-  89% { clip-path: inset(12% 0 68% 0); transform: translate(-3px, 0); }
-  91% { clip-path: inset(55% 0 22% 0); transform: translate(2px, 0); }
-  93% { clip-path: inset(0 0 100% 0); }
+@keyframes tenet-slice-1 {
+  0%, 92%, 100% { clip-path: inset(0 0 100% 0); transform: translate(0); }
+  93% { clip-path: inset(18% 0 68% 0); transform: translate(-2.5px, 0); }
+  95% { clip-path: inset(60% 0 24% 0); transform: translate(2px, 0); }
+  96% { clip-path: inset(0 0 100% 0); }
 }
 
-@keyframes glitch-slice-2 {
-  0%, 84%, 100% { clip-path: inset(0 0 100% 0); transform: translate(0); }
-  85% { clip-path: inset(65% 0 15% 0); transform: translate(3px, 0); }
-  87% { clip-path: inset(25% 0 55% 0); transform: translate(-2px, 0); }
-  89% { clip-path: inset(0 0 100% 0); }
+@keyframes tenet-slice-2 {
+  0%, 90%, 100% { clip-path: inset(0 0 100% 0); transform: translate(0); }
+  91% { clip-path: inset(70% 0 14% 0); transform: translate(2.5px, 0); }
+  93% { clip-path: inset(28% 0 56% 0); transform: translate(-2px, 0); }
+  94% { clip-path: inset(0 0 100% 0); }
 }
 
 @keyframes temporal-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 1px rgba(255, 0, 110, 0.45), 0 0 14px rgba(255, 0, 110, 0.16);
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.45), 0 0 14px rgba(244, 63, 94, 0.14);
   }
   50% {
-    box-shadow: 0 0 0 1px rgba(255, 0, 110, 0.9), 0 0 22px rgba(255, 0, 110, 0.35);
+    box-shadow: 0 0 0 1px rgba(244, 63, 94, 0.9), 0 0 22px rgba(244, 63, 94, 0.3);
   }
 }
 
 .anomaly-severe {
-  border-color: var(--magenta) !important;
-  animation: temporal-pulse 1.9s infinite;
+  border-color: rgba(244, 63, 94, 0.75) !important;
+  animation: temporal-pulse 2.2s infinite ease-in-out;
 }
 
-/* Panels, Inputs, Buttons */
+/* ==========================================================================
+   Architectural HUD Panels (Corner Brackets + Frosted Obsidian)
+   ========================================================================== */
+
 .panel {
-  background: linear-gradient(180deg, rgba(15, 22, 36, 0.94), rgba(10, 15, 24, 0.96));
+  position: relative;
+  background-color: var(--bg-panel);
+  background-image:
+    linear-gradient(to right, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to bottom, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to left, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to bottom, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to right, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to top, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to left, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(to top, var(--border-bracket) 8px, transparent 8px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(6, 8, 11, 0.12) 45%);
+  background-repeat: no-repeat;
+  background-size:
+    8px 1px, 1px 8px,
+    8px 1px, 1px 8px,
+    8px 1px, 1px 8px,
+    8px 1px, 1px 8px,
+    100% 100%;
+  background-position:
+    left top, left top,
+    right top, right top,
+    left bottom, left bottom,
+    right bottom, right bottom,
+    center center;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid var(--border-dim);
-  border-radius: 6px;
-  padding: 14px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  border-radius: var(--radius-sm);
+  padding: 15px 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 12px 32px rgba(0, 0, 0, 0.48);
 }
 
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   padding-bottom: 10px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--border-dim);
-  font-size: 12px;
+  font-family: var(--font-display);
+  font-size: 11.5px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--cyan);
+  letter-spacing: 0.14em;
+  color: var(--room-accent);
 }
+
+/* ==========================================================================
+   Tactical Buttons
+   ========================================================================== */
 
 .btn {
   display: inline-flex;
@@ -169,134 +352,208 @@ body,
   justify-content: center;
   gap: 6px;
   padding: 8px 14px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-bright);
-  background: var(--bg-panel-elevated);
+  background: rgba(17, 23, 32, 0.85);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition:
+    border-color 0.16s var(--ease-tactical),
+    background-color 0.16s var(--ease-tactical),
+    box-shadow 0.16s var(--ease-tactical),
+    color 0.16s var(--ease-tactical),
+    transform 0.12s var(--ease-tactical);
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--cyan);
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.22);
+  border-color: var(--room-accent);
+  background: rgba(24, 33, 46, 0.96);
+  box-shadow: 0 0 14px var(--room-accent-dim);
   transform: translateY(-1px);
 }
 
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
 .btn:disabled {
-  opacity: 0.42;
+  opacity: 0.36;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.22), rgba(0, 140, 255, 0.2));
-  border-color: var(--cyan);
-  color: var(--cyan);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(14, 116, 144, 0.22));
+  border-color: rgba(56, 189, 248, 0.65);
+  color: var(--cyan-bright);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: rgba(0, 240, 255, 0.3);
+  background: rgba(56, 189, 248, 0.26);
+  border-color: var(--cyan);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
   color: #ffffff;
 }
 
 .btn-magenta {
-  background: linear-gradient(135deg, rgba(255, 0, 110, 0.24), rgba(180, 0, 90, 0.22));
-  border-color: var(--magenta);
-  color: #ff66a8;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.18), rgba(159, 18, 57, 0.22));
+  border-color: rgba(244, 63, 94, 0.65);
+  color: var(--magenta-bright);
 }
 
 .btn-magenta:hover:not(:disabled) {
-  background: rgba(255, 0, 110, 0.35);
+  background: rgba(244, 63, 94, 0.28);
+  border-color: var(--magenta);
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.26);
   color: #ffffff;
 }
 
 .btn-emerald {
-  background: linear-gradient(135deg, rgba(0, 255, 136, 0.2), rgba(0, 170, 100, 0.2));
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(6, 95, 70, 0.22));
+  border-color: rgba(16, 185, 129, 0.6);
+  color: var(--emerald-bright);
+}
+
+.btn-emerald:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.26);
   border-color: var(--emerald);
-  color: var(--emerald);
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.22);
+  color: #ffffff;
 }
 
 .btn-amber {
-  background: linear-gradient(135deg, rgba(255, 176, 0, 0.2), rgba(180, 110, 0, 0.2));
+  background: linear-gradient(135deg, rgba(212, 162, 89, 0.16), rgba(146, 98, 34, 0.22));
+  border-color: rgba(212, 162, 89, 0.6);
+  color: var(--amber-bright);
+}
+
+.btn-amber:hover:not(:disabled) {
+  background: rgba(212, 162, 89, 0.26);
   border-color: var(--amber);
-  color: var(--amber);
+  box-shadow: 0 0 16px rgba(212, 162, 89, 0.22);
+  color: #ffffff;
 }
 
 .btn-sm {
   padding: 5px 10px;
-  font-size: 11px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
 }
+
+/* ==========================================================================
+   Inputs & Labels
+   ========================================================================== */
 
 .input,
 .select {
   width: 100%;
   padding: 8px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-bright);
   background: var(--bg-input);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12.5px;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .input:focus,
 .select:focus {
-  border-color: var(--cyan);
-  box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.14);
+  border-color: var(--room-accent);
+  box-shadow: 0 0 0 2px var(--room-accent-dim);
+}
+
+.select option {
+  background: var(--bg-panel-solid);
+  color: var(--text-primary);
 }
 
 .label {
   display: block;
-  font-size: 11px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
 }
 
-/* Badges & Tags */
+/* ==========================================================================
+   Badges & Semantic Typography
+   ========================================================================== */
+
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 2px 7px;
-  border-radius: 3px;
-  font-size: 11px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   border: 1px solid var(--border-bright);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(148, 163, 184, 0.06);
   color: var(--text-secondary);
 }
 
-.badge-cyan { border-color: rgba(0, 240, 255, 0.5); background: var(--cyan-dim); color: var(--cyan); }
-.badge-magenta { border-color: rgba(255, 0, 110, 0.5); background: var(--magenta-dim); color: #ff5ca3; }
-.badge-amber { border-color: rgba(255, 176, 0, 0.5); background: var(--amber-dim); color: var(--amber); }
-.badge-emerald { border-color: rgba(0, 255, 136, 0.5); background: var(--emerald-dim); color: var(--emerald); }
+.badge-cyan {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: var(--cyan-dim);
+  color: var(--cyan-bright);
+}
 
-.text-cyan { color: var(--cyan); }
-.text-magenta { color: var(--magenta); }
-.text-amber { color: var(--amber); }
-.text-emerald { color: var(--emerald); }
+.badge-magenta {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: var(--magenta-dim);
+  color: var(--magenta-bright);
+}
+
+.badge-amber {
+  border-color: rgba(212, 162, 89, 0.45);
+  background: var(--amber-dim);
+  color: var(--amber-bright);
+}
+
+.badge-emerald {
+  border-color: rgba(16, 185, 129, 0.42);
+  background: var(--emerald-dim);
+  color: var(--emerald-bright);
+}
+
+.text-primary { color: var(--text-primary); }
+.text-cyan { color: var(--cyan-bright); }
+.text-magenta { color: var(--magenta-bright); }
+.text-amber { color: var(--amber-bright); }
+.text-emerald { color: var(--emerald-bright); }
 .text-muted { color: var(--text-muted); }
 .text-secondary { color: var(--text-secondary); }
 
-/* Top Chrono HUD */
+/* ==========================================================================
+   Top Chrono HUD (Stalsk-12 Chronometer Bar)
+   ========================================================================== */
+
 .chrono-hud {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 16px;
-  background: rgba(8, 12, 20, 0.96);
+  padding: 10px 18px;
+  background: rgba(6, 9, 13, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-bright);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    inset 0 -1px 0 var(--room-accent-dim),
+    0 8px 28px rgba(0, 0, 0, 0.65);
   position: sticky;
   top: 0;
   z-index: 40;
@@ -305,7 +562,7 @@ body,
 .timeline-pips {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: wrap;
 }
 
@@ -313,47 +570,58 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 3px 5px;
-  border-radius: 3px;
+  padding: 3px 6px;
+  border-radius: 1px;
   border: 1px solid var(--border-dim);
-  background: #070b12;
+  background: var(--bg-input);
   font-size: 10px;
-  min-width: 40px;
+  min-width: 41px;
   color: var(--text-muted);
+  transition: all 0.2s var(--ease-tactical);
 }
 
 .pip-anchor {
-  border-color: var(--amber);
-  color: var(--amber);
+  border-color: rgba(212, 162, 89, 0.65);
+  color: var(--amber-bright);
   background: var(--amber-dim);
+  font-weight: 700;
 }
 
 .pip-locked {
-  border-color: rgba(255, 0, 110, 0.45);
-  color: #ff79b0;
-  background: rgba(255, 0, 110, 0.08);
+  border-color: rgba(244, 63, 94, 0.36);
+  color: var(--magenta-bright);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(244, 63, 94, 0.08),
+    rgba(244, 63, 94, 0.08) 4px,
+    rgba(6, 8, 11, 0.4) 4px,
+    rgba(6, 8, 11, 0.4) 8px
+  );
 }
 
 .pip-current {
   border-color: var(--cyan);
-  color: var(--cyan);
-  background: var(--cyan-dim);
-  box-shadow: 0 0 10px rgba(0, 240, 255, 0.35);
+  color: #ffffff;
+  background: rgba(56, 189, 248, 0.22);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
   font-weight: 700;
 }
 
-/* Trading 3-column layout */
+/* ==========================================================================
+   Trading 3-Column Layout & Stock Cards
+   ========================================================================== */
+
 .trading-grid {
   display: grid;
-  grid-template-columns: 310px minmax(420px, 1fr) 360px;
-  gap: 12px;
-  padding: 12px 16px;
+  grid-template-columns: 316px minmax(420px, 1fr) 368px;
+  gap: 14px;
+  padding: 14px 18px;
   flex: 1;
 }
 
-@media (max-width: 1220px) {
+@media (max-width: 1240px) {
   .trading-grid {
-    grid-template-columns: 280px 1fr;
+    grid-template-columns: 286px 1fr;
   }
   .trading-right-col {
     grid-column: 1 / -1;
@@ -367,26 +635,35 @@ body,
 }
 
 .stock-card {
+  position: relative;
   border: 1px solid var(--border-dim);
-  border-radius: 5px;
-  padding: 10px;
-  background: rgba(8, 12, 20, 0.85);
+  border-radius: var(--radius-xs);
+  padding: 10px 12px;
+  background: rgba(9, 13, 18, 0.86);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition:
+    border-color 0.16s var(--ease-tactical),
+    background-color 0.16s var(--ease-tactical),
+    box-shadow 0.16s var(--ease-tactical);
 }
 
 .stock-card:hover {
   border-color: var(--border-bright);
-  background: rgba(15, 22, 36, 0.95);
+  background: rgba(15, 21, 30, 0.94);
 }
 
 .stock-card.selected {
-  border-color: var(--cyan);
-  background: linear-gradient(90deg, rgba(0, 240, 255, 0.11), rgba(10, 15, 24, 0.95));
-  box-shadow: inset 3px 0 0 var(--cyan);
+  border-color: rgba(56, 189, 248, 0.65);
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.12), rgba(11, 15, 20, 0.94) 55%);
+  box-shadow:
+    inset 3px 0 0 var(--cyan),
+    0 4px 18px rgba(0, 0, 0, 0.35);
 }
 
-/* Tables */
+/* ==========================================================================
+   Financial Data Tables
+   ========================================================================== */
+
 .data-table {
   width: 100%;
   border-collapse: collapse;
@@ -395,29 +672,39 @@ body,
 
 .data-table th {
   text-align: left;
-  padding: 7px 8px;
+  padding: 8px 9px;
   border-bottom: 1px solid var(--border-bright);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.1em;
 }
 
 .data-table td {
-  padding: 7px 8px;
-  border-bottom: 1px solid rgba(27, 40, 61, 0.6);
+  padding: 8px 9px;
+  border-bottom: 1px solid var(--border-dim);
 }
 
-.data-table tr:hover td {
-  background: rgba(0, 240, 255, 0.04);
+.data-table tbody tr {
+  transition: background-color 0.12s ease;
 }
 
-/* Modal */
+.data-table tbody tr:hover td {
+  background: rgba(56, 189, 248, 0.045);
+}
+
+/* ==========================================================================
+   Modals & Code Blocks
+   ========================================================================== */
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(3, 5, 9, 0.82);
-  backdrop-filter: blur(4px);
+  background: rgba(3, 5, 8, 0.84);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   z-index: 200;
   display: flex;
   align-items: center;
@@ -427,61 +714,664 @@ body,
 
 .modal-card {
   width: 100%;
-  max-width: 760px;
+  max-width: 780px;
   max-height: 88vh;
   overflow-y: auto;
-  background: var(--bg-panel);
-  border: 1px solid var(--cyan);
-  border-radius: 6px;
-  padding: 18px;
-  box-shadow: 0 0 36px rgba(0, 240, 255, 0.18);
+  background: var(--bg-panel-solid);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: var(--radius-sm);
+  padding: 20px;
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.78);
 }
 
 .code-block {
-  background: #04060a;
+  background: #040609;
   border: 1px solid var(--border-dim);
-  border-radius: 4px;
-  padding: 10px 12px;
+  border-left: 2px solid var(--cyan);
+  border-radius: var(--radius-xs);
+  padding: 11px 13px;
   overflow-x: auto;
+  font-family: var(--font-mono);
   font-size: 11.5px;
-  color: #bceeff;
+  line-height: 1.55;
+  color: #cbd5e1;
   white-space: pre-wrap;
   word-break: break-all;
 }
 
-/* Toast */
+/* ==========================================================================
+   Toast Notification
+   ========================================================================== */
+
 .error-toast {
   position: fixed;
   bottom: 18px;
   right: 18px;
   z-index: 300;
-  max-width: 420px;
-  background: rgba(38, 6, 20, 0.96);
+  max-width: 440px;
+  background: rgba(28, 8, 14, 0.96);
+  backdrop-filter: blur(8px);
   border: 1px solid var(--magenta);
-  color: #ffc2dc;
-  padding: 10px 14px;
-  border-radius: 5px;
-  box-shadow: 0 0 22px rgba(255, 0, 110, 0.35);
+  border-left: 3px solid var(--magenta);
+  color: #fecdd3;
+  padding: 11px 15px;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 12px 32px rgba(244, 63, 94, 0.25);
 }
+
+/* ==========================================================================
+   Tactical Range Slider
+   ========================================================================== */
 
 input[type='range'].chrono-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 6px;
-  border-radius: 3px;
-  background: var(--border-dim);
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(244, 63, 94, 0.35) 0%,
+    rgba(148, 163, 184, 0.2) 50%,
+    rgba(16, 185, 129, 0.35) 100%
+  );
+  border: 1px solid var(--border-dim);
   outline: none;
 }
 
 input[type='range'].chrono-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 2px;
-  background: var(--cyan);
-  border: 2px solid #05070b;
+  width: 14px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--text-primary);
+  border: 1px solid var(--cyan);
   cursor: pointer;
-  box-shadow: 0 0 8px var(--cyan);
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+input[type='range'].chrono-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+  background: var(--cyan-bright);
+}
+
+input[type='range'].chrono-slider:disabled::-webkit-slider-thumb {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   Step 2 (P1) — Trading Desk Micro-HUD, Signal Bars, Bidirectional Meter, Sheen
+   ========================================================================== */
+
+.hud-timer-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(148, 163, 184, 0.12);
+  overflow: hidden;
+}
+
+.hud-timer-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--cyan-bright));
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+  transition: width 0.9s linear, background 0.25s ease;
+}
+
+.hud-timer-fill.urgent {
+  background: linear-gradient(90deg, var(--magenta), var(--magenta-bright));
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.85);
+}
+
+.timeline-track {
+  position: relative;
+  padding: 2px 0;
+}
+
+.timeline-track::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(212, 162, 89, 0.45), rgba(148, 163, 184, 0.2), rgba(244, 63, 94, 0.35));
+  z-index: 0;
+  pointer-events: none;
+}
+
+.timeline-track .pip {
+  position: relative;
+  z-index: 1;
+}
+
+.signal-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.signal-bar {
+  width: 3px;
+  border-radius: 1px;
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tenet-stat-cell {
+  padding: 9px 10px;
+  border: 1px solid var(--border-dim);
+  border-top: 2px solid var(--border-bright);
+  border-radius: var(--radius-xs);
+  background: rgba(6, 9, 14, 0.82);
+}
+
+.bidir-meter {
+  position: relative;
+  height: 7px;
+  margin-bottom: 8px;
+  background: #06090e;
+  border: 1px solid var(--border-dim);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.bidir-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(238, 242, 246, 0.45);
+  z-index: 2;
+}
+
+.bidir-fill-buy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.45), var(--emerald-bright));
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.45);
+  transition: width 0.08s linear;
+}
+
+.bidir-fill-sell {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(270deg, rgba(244, 63, 94, 0.45), var(--magenta-bright));
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.45);
+  transition: width 0.08s linear;
+}
+
+.bidir-close-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--amber-bright);
+  box-shadow: 0 0 6px rgba(212, 162, 89, 0.85);
+  z-index: 3;
+  transform: translateX(-1px);
+}
+
+/* Metallic Glint Sweep on Primary Action Buttons */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 100%
+  );
+  transition: left 0.55s var(--ease-tactical);
+  pointer-events: none;
+}
+
+.btn-sheen:hover:not(:disabled)::after {
+  left: 140%;
+}
+
+/* ==========================================================================
+   Step 3 (P2) — 3D Tilt Cards, Turnstile Transition & Paradox Reversal VFX
+   ========================================================================== */
+
+.tilt-card-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.18s var(--ease-tactical), border-color 0.2s ease, box-shadow 0.2s ease;
+  will-change: transform;
+  overflow: hidden;
+}
+
+.tilt-glint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  z-index: 0;
+}
+
+/* Turnstile Phase Transition Overlay (Non-blocking 900ms cinematic flash) */
+.turnstile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: turnstile-fade 0.9s var(--ease-tactical) forwards;
+}
+
+.turnstile-blue {
+  --ts-color: var(--cyan);
+  --ts-glow: rgba(56, 189, 248, 0.55);
+  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.18), rgba(6, 8, 11, 0.55) 70%);
+}
+
+.turnstile-red {
+  --ts-color: var(--magenta);
+  --ts-glow: rgba(244, 63, 94, 0.58);
+  background: radial-gradient(circle at center, rgba(244, 63, 94, 0.2), rgba(6, 8, 11, 0.58) 70%);
+}
+
+.turnstile-brass {
+  --ts-color: var(--amber);
+  --ts-glow: rgba(212, 162, 89, 0.55);
+  background: radial-gradient(circle at center, rgba(212, 162, 89, 0.18), rgba(6, 8, 11, 0.55) 70%);
+}
+
+.turnstile-ring {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ts-color);
+  box-shadow: 0 0 32px var(--ts-glow), inset 0 0 24px var(--ts-glow);
+  animation: turnstile-ring-expand 0.85s var(--ease-tactical) forwards;
+}
+
+.turnstile-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--ts-color), #ffffff, var(--ts-color), transparent);
+  box-shadow: 0 0 22px var(--ts-glow);
+  animation: turnstile-beam-sweep 0.85s var(--ease-tactical) forwards;
+}
+
+.turnstile-banner {
+  position: relative;
+  text-align: center;
+  padding: 16px 32px;
+  background: rgba(6, 8, 11, 0.82);
+  border-top: 1px solid var(--ts-color);
+  border-bottom: 1px solid var(--ts-color);
+  backdrop-filter: blur(8px);
+}
+
+.turnstile-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.24em;
+  color: var(--ts-color);
+  margin-bottom: 4px;
+}
+
+.turnstile-headline {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: #ffffff;
+  text-shadow: 0 0 18px var(--ts-glow);
+}
+
+.turnstile-subline {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+@keyframes turnstile-fade {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes turnstile-ring-expand {
+  0% { transform: perspective(600px) rotateX(68deg) scale(0.35); opacity: 0.95; }
+  100% { transform: perspective(600px) rotateX(68deg) scale(2.8); opacity: 0; }
+}
+
+@keyframes turnstile-beam-sweep {
+  0% { transform: scaleX(0.1); opacity: 0; }
+  25% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1.1); opacity: 0; }
+}
+
+/* Paradox Reversal Row Flash in Settlement */
+@keyframes paradox-row-flash {
+  0% { background-color: rgba(244, 63, 94, 0.34); }
+  50% { background-color: rgba(212, 162, 89, 0.22); }
+  100% { background-color: transparent; }
+}
+
+.paradox-flash td {
+  animation: paradox-row-flash 1.1s var(--ease-tactical);
+}
+
+/* ==========================================================================
+   Stage 2A — Art Deco Ornate Metallic Frames, Cinzel Dossier & Exchange Backdrop
+   ========================================================================== */
+
+:root {
+  --font-serif: 'Cinzel', 'Noto Sans SC', Georgia, serif;
+  --gold-bright: #fde68a;
+  --gold-mid: #d4a259;
+  --gold-deep: #78511a;
+}
+
+/* Fullscreen Stock Exchange Parallax Backdrop */
+.exchange-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.exchange-backdrop-art {
+  position: absolute;
+  inset: -24px;
+  background-image: url('/assets/exchange-backdrop.jpg');
+  background-size: cover;
+  background-position: center 22%;
+  background-repeat: no-repeat;
+  will-change: transform;
+  transition: filter 0.8s var(--ease-tactical), opacity 0.8s ease;
+}
+
+.exchange-tone-pincer .exchange-backdrop-art {
+  opacity: 0.76;
+  filter: saturate(1.1) contrast(1.06) brightness(0.9);
+}
+
+.exchange-tone-blue .exchange-backdrop-art {
+  opacity: 0.64;
+  filter: saturate(1.04) contrast(1.08) brightness(0.82) hue-rotate(-6deg);
+}
+
+.exchange-tone-red .exchange-backdrop-art {
+  opacity: 0.68;
+  filter: saturate(1.14) contrast(1.08) brightness(0.84) hue-rotate(6deg);
+}
+
+.exchange-tone-brass .exchange-backdrop-art {
+  opacity: 0.72;
+  filter: saturate(1.08) contrast(1.08) brightness(0.88);
+}
+
+.exchange-backdrop-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 72% 58% at 50% 44%, rgba(6, 9, 14, 0.22), rgba(5, 7, 11, 0.68) 100%),
+    linear-gradient(180deg, rgba(5, 7, 11, 0.18) 0%, rgba(5, 7, 11, 0.44) 55%, rgba(4, 6, 10, 0.76) 100%);
+}
+
+/* Ensure all normal app content sits cleanly above the fullscreen ExchangeBackdrop */
+.crt-shell > *:not(.exchange-backdrop):not(.turnstile-overlay):not(.turnstile-door-overlay) {
+  position: relative;
+  z-index: 2;
+}
+
+/* Make base surfaces translucent frosted obsidian so the Exchange Hall shines through */
+.panel {
+  background-color: rgba(9, 13, 19, 0.76);
+}
+
+.chrono-hud {
+  background: rgba(6, 9, 14, 0.8);
+}
+
+.stock-card {
+  background: rgba(8, 12, 18, 0.74);
+}
+
+/* Heavy Asymmetric Art Deco Metallic Frame with Prominent Top-Left Protruding Crest */
+.panel-ornate {
+  position: relative;
+  background:
+    linear-gradient(135deg, rgba(212, 162, 89, 0.12) 0%, rgba(11, 16, 24, 0.78) 26%, rgba(7, 10, 16, 0.86) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 2px solid rgba(212, 162, 89, 0.56);
+  border-top-color: rgba(253, 230, 138, 0.72);
+  border-left-color: rgba(253, 230, 138, 0.66);
+  border-radius: 2px 10px 2px 6px;
+  padding: 18px 20px;
+  box-shadow:
+    inset 0 0 0 1px rgba(253, 230, 138, 0.14),
+    inset 0 3px 0 rgba(253, 230, 138, 0.22),
+    inset 0 -3px 0 rgba(120, 81, 26, 0.35),
+    0 18px 46px rgba(0, 0, 0, 0.72);
+}
+
+/* Top-Left Protruding Heavy Brushed-Gold Asymmetric Flange + Diamond Rivet */
+.panel-ornate::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 112px;
+  height: 36px;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    /* Top heavy gold horizontal bar */
+    linear-gradient(90deg, #fde68a 0%, #d4a259 58%, rgba(212, 162, 89, 0) 100%) left top / 108px 5px no-repeat,
+    /* Left heavy gold vertical bar */
+    linear-gradient(180deg, #fde68a 0%, #d4a259 64%, rgba(212, 162, 89, 0) 100%) left top / 5px 34px no-repeat,
+    /* Secondary stepped inner accent bar */
+    linear-gradient(90deg, rgba(56, 189, 248, 0.9), rgba(56, 189, 248, 0)) 10px 9px / 48px 2px no-repeat,
+    /* Corner metallic bolted plate */
+    linear-gradient(135deg, #fde68a 0%, #926222 100%) left top / 14px 14px no-repeat;
+  filter: drop-shadow(0 0 8px rgba(212, 162, 89, 0.55));
+}
+
+/* Bottom-Right Asymmetric Counterweight Metallic Bracket */
+.panel-ornate::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 72px;
+  height: 22px;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    linear-gradient(270deg, #d4a259 0%, rgba(212, 162, 89, 0) 100%) right bottom / 68px 3px no-repeat,
+    linear-gradient(0deg, #d4a259 0%, rgba(212, 162, 89, 0) 100%) right bottom / 3px 20px no-repeat,
+    linear-gradient(270deg, rgba(244, 63, 94, 0.78), transparent) right 7px bottom 6px / 32px 2px no-repeat;
+  filter: drop-shadow(0 0 6px rgba(212, 162, 89, 0.4));
+}
+
+/* Luxury Archetype & Award Metallic Cards (Gold / Crimson / Ice Blue) */
+.card-luxury-gold {
+  background: linear-gradient(135deg, rgba(212, 162, 89, 0.2), rgba(14, 15, 20, 0.92) 52%, rgba(120, 81, 26, 0.18));
+  border: 1px solid rgba(253, 230, 138, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(253, 230, 138, 0.35),
+    0 10px 30px rgba(0, 0, 0, 0.55),
+    0 0 24px rgba(212, 162, 89, 0.14);
+}
+
+.card-luxury-crimson {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(16, 11, 16, 0.92) 52%, rgba(136, 19, 55, 0.2));
+  border: 1px solid rgba(251, 113, 133, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(253, 164, 175, 0.3),
+    0 10px 30px rgba(0, 0, 0, 0.55),
+    0 0 24px rgba(244, 63, 94, 0.15);
+}
+
+.card-luxury-ice {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(10, 16, 24, 0.92) 52%, rgba(3, 105, 161, 0.18));
+  border: 1px solid rgba(125, 211, 252, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(186, 230, 253, 0.3),
+    0 10px 30px rgba(0, 0, 0, 0.55),
+    0 0 24px rgba(56, 189, 248, 0.15);
+}
+
+/* Cinzel Luxury Serif Dossier Title & Twin Time-Flow Crest */
+.dossier-crest {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 900px) {
+  .dossier-crest {
+    grid-template-columns: 1fr;
+  }
+  .crest-wing {
+    display: none !important;
+  }
+}
+
+.crest-wing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.crest-arc-svg {
+  width: 100%;
+  max-width: 240px;
+  height: 36px;
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.35));
+}
+
+.crest-wing-red .crest-arc-svg {
+  filter: drop-shadow(0 0 8px rgba(244, 63, 94, 0.35));
+}
+
+.crest-wing-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.crest-center {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.crest-hourglass-badge {
+  margin-bottom: 4px;
+  filter: drop-shadow(0 0 12px rgba(212, 162, 89, 0.5));
+}
+
+.crest-kicker {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  color: var(--amber-bright);
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.dossier-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 55%, #d4a259 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: 0 4px 24px rgba(212, 162, 89, 0.24);
+}
+
+.dossier-subtitle {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  letter-spacing: 0.26em;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* Full-width Luxury Bottom Summary Strip */
+.timeline-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 20px;
+  margin-top: 14px;
+  background: linear-gradient(90deg, rgba(14, 18, 26, 0.92), rgba(10, 14, 21, 0.95), rgba(14, 18, 26, 0.92));
+  border-top: 1px solid rgba(212, 162, 89, 0.45);
+  border-bottom: 1px solid rgba(212, 162, 89, 0.22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+/* ==========================================================================
+   Stage 2B — Three.js Heavy Brushed-Steel Turnstile Door Overlay
+   ========================================================================== */
+
+.turnstile-door-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 6, 10, 0.86);
+  animation: turnstile-door-fade 1.65s var(--ease-tactical) forwards;
+}
+
+.turnstile-door-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+@keyframes turnstile-door-fade {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
 }

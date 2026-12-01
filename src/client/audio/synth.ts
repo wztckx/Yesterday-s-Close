@@ -63,6 +63,41 @@ class ChronoSynth {
     this.tone(310, 0.14, 'sawtooth', 0.05, 195);
     setTimeout(() => this.tone(185, 0.22, 'sawtooth', 0.05, 95), 110);
   }
+
+  /** Heavy TENET metallic turnstile vault door rumble + hydraulic airlock seal */
+  public playTurnstileDoor(inverted = true) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Sub-bass heavy steel drum rotation rumble
+    const rumble = ctx.createOscillator();
+    const rumbleGain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(160, now);
+    filter.frequency.exponentialRampToValueAtTime(55, now + 1.35);
+
+    rumble.type = 'sawtooth';
+    rumble.frequency.setValueAtTime(inverted ? 62 : 48, now);
+    rumble.frequency.exponentialRampToValueAtTime(inverted ? 36 : 74, now + 1.35);
+
+    rumbleGain.gain.setValueAtTime(0.001, now);
+    rumbleGain.gain.linearRampToValueAtTime(0.09, now + 0.16);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+
+    rumble.connect(filter);
+    filter.connect(rumbleGain);
+    rumbleGain.connect(ctx.destination);
+    rumble.start(now);
+    rumble.stop(now + 1.45);
+
+    // 2. Metallic lock clunk at start & pneumatic hiss release at peak open
+    this.tone(140, 0.09, 'square', 0.045, 58);
+    setTimeout(() => {
+      this.tone(inverted ? 320 : 240, 0.14, 'triangle', 0.04, inverted ? 160 : 420);
+    }, 520);
+  }
 }
 
 export const synth = new ChronoSynth();

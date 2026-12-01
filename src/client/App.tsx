@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { BotArchetype, InfoMode, OrderInput, PlayerGameStateView } from '../shared/types.js';
 import { synth } from './audio/synth.js';
 import { AgentConnectModal } from './components/AgentConnectModal.js';
+import { ExchangeBackdrop } from './components/ExchangeBackdrop.js';
 import { GameOverView } from './components/GameOverView.js';
 import { LobbyView } from './components/LobbyView.js';
 import { RulesModal } from './components/RulesModal.js';
 import { SettlementView } from './components/SettlementView.js';
 import { TradingView } from './components/TradingView.js';
+import { TurnstileDoor3D } from './components/TurnstileDoor3D.js';
 
 interface StoredSession {
   gameId: string;
@@ -294,8 +296,27 @@ export const App: React.FC = () => {
     });
   };
 
+  const roomThemeClass =
+    !gameState || gameState.phase === 'LOBBY'
+      ? 'tenet-room-pincer'
+      : gameState.phase === 'BRIEFING' || gameState.phase === 'TRADING'
+      ? 'tenet-room-blue'
+      : gameState.phase === 'SETTLEMENT'
+      ? 'tenet-room-red'
+      : 'tenet-room-brass';
+
+  const backdropTone =
+    !gameState || gameState.phase === 'LOBBY'
+      ? 'pincer'
+      : gameState.phase === 'BRIEFING' || gameState.phase === 'TRADING'
+      ? 'blue'
+      : gameState.phase === 'SETTLEMENT'
+      ? 'red'
+      : 'brass';
+
   return (
-    <div className="crt-shell">
+    <div className={`crt-shell ${roomThemeClass}`}>
+      <ExchangeBackdrop tone={backdropTone} />
       {!gameState || gameState.phase === 'LOBBY' ? (
         <LobbyView
           state={gameState}
@@ -315,6 +336,7 @@ export const App: React.FC = () => {
           onToggleMute={toggleMute}
           onSubmitOrders={handleSubmitOrders}
           onReady={handleReady}
+          onLeaveSession={handleLeaveSession}
           onOpenAgentModal={() => setShowAgentModal(true)}
           onOpenRulesModal={() => setShowRulesModal(true)}
         />
@@ -322,6 +344,7 @@ export const App: React.FC = () => {
         <SettlementView
           state={gameState}
           onReady={handleReady}
+          onLeaveSession={handleLeaveSession}
           onOpenAgentModal={() => setShowAgentModal(true)}
           onOpenRulesModal={() => setShowRulesModal(true)}
         />
@@ -339,6 +362,8 @@ export const App: React.FC = () => {
           <strong>[CHRONO-ERROR]</strong> {errorMsg}
         </div>
       )}
+
+      <TurnstileDoor3D phase={gameState?.phase} />
     </div>
   );
 };

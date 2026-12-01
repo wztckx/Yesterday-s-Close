@@ -1,11 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { PlayerGameStateView } from '../../shared/types.js';
 import { synth } from '../audio/synth.js';
 import { ChartCanvas } from './ChartCanvas.js';
+import {
+  ClockworkReaperEmblem,
+  ContrarianOracleEmblem,
+  DossierHeaderCrest,
+  ShatteredHourglassEmblem
+} from './ChronoEmblems.js';
+import { ChronoGyro3D } from './ChronoGyro3D.js';
+import { TiltCard3D } from './TiltCard3D.js';
 
 interface SettlementViewProps {
   state: PlayerGameStateView;
   onReady: () => Promise<void>;
+  onLeaveSession: () => void;
   onOpenAgentModal: () => void;
   onOpenRulesModal: () => void;
 }
@@ -13,51 +22,84 @@ interface SettlementViewProps {
 export const SettlementView: React.FC<SettlementViewProps> = ({
   state,
   onReady,
+  onLeaveSession,
   onOpenAgentModal,
   onOpenRulesModal
 }) => {
   const report = state.currentDayReport;
   const [selectedStockId, setSelectedStockId] = useState<string>(report?.stocks[0]?.stockId || 'TITN');
-  const [replayNode, setReplayNode] = useState<number>(0);
+  const [replayProgress, setReplayProgress] = useState<number>(0);
   const [playing, setPlaying] = useState<boolean>(true);
   const [speed2x, setSpeed2x] = useState<boolean>(false);
   const [playerFilter, setPlayerFilter] = useState<string>('ALL');
   const [stockFilter, setStockFilter] = useState<string>('ALL');
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [confirmExit, setConfirmExit] = useState<boolean>(false);
+
+  const handleExitClick = () => {
+    synth.playClick();
+    if (!confirmExit) {
+      setConfirmExit(true);
+      window.setTimeout(() => setConfirmExit(false), 3200);
+      return;
+    }
+    onLeaveSession();
+  };
+
+  const lastCrossedNodeRef = useRef<number>(0);
+  const replayNode = Math.min(12, Math.floor(replayProgress));
 
   // Reset replay when entering a new day settlement
   useEffect(() => {
-    setReplayNode(0);
+    setReplayProgress(0);
+    lastCrossedNodeRef.current = 0;
     setPlaying(true);
   }, [report?.dayIndex]);
 
+  // Smooth 60fps interpolated forward causality replay (0 -> 12)
   useEffect(() => {
     if (!playing || !report) return;
-    if (replayNode >= 12) {
-      setPlaying(false);
-      const mySummary = report.playerSummaries.find((s) => s.playerId === state.you.id);
-      if (mySummary) {
-        if (mySummary.dayPnl >= 0) synth.playProfitChime();
-        else synth.playParadoxLoss();
-      }
-      return;
-    }
 
-    const delay = speed2x ? 240 : 480;
-    const id = window.setTimeout(() => {
-      const next = replayNode + 1;
-      setReplayNode(next);
-      const stockRep = report.stocks.find((s) => s.stockId === selectedStockId);
-      const frame = stockRep?.frames[next];
-      if (frame && frame.grossVolume > 0) {
-        synth.playGlitchTear();
-      } else {
-        synth.playTickReverse();
-      }
-    }, delay);
+    let rafId = 0;
+    let lastTs = performance.now();
 
-    return () => window.clearTimeout(id);
-  }, [playing, replayNode, speed2x, report, selectedStockId, state.you.id]);
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const nodesPerSec = speed2x ? 4.2 : 2.1;
+
+      setReplayProgress((prev) => {
+        const next = Math.min(12, prev + dt * nodesPerSec);
+        const crossed = Math.floor(next);
+
+        if (crossed > lastCrossedNodeRef.current) {
+          lastCrossedNodeRef.current = crossed;
+          const stockRep = report.stocks.find((s) => s.stockId === selectedStockId);
+          const frame = stockRep?.frames[crossed];
+          if (frame && frame.grossVolume > 0) {
+            synth.playGlitchTear();
+          } else {
+            synth.playTickReverse();
+          }
+        }
+
+        if (next >= 12) {
+          setPlaying(false);
+          const mySummary = report.playerSummaries.find((s) => s.playerId === state.you.id);
+          if (mySummary) {
+            if (mySummary.dayPnl >= 0) synth.playProfitChime();
+            else synth.playParadoxLoss();
+          }
+        }
+        return next;
+      });
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [playing, speed2x, report, selectedStockId, state.you.id]);
 
   const selectedStockReport = useMemo(() => {
     return report?.stocks.find((s) => s.stockId === selectedStockId) ?? report?.stocks[0];
@@ -65,8 +107,8 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
 
   if (!report || !selectedStockReport) {
     return (
-      <div style={{ padding: 24, textAlign: 'center' }} className="text-cyan">
-        正在重构时间线结算报告…
+      <div style={{ padding: 24, textAlign: 'center' }} className="text-magenta font-mono">
+        RECONSTRUCTING FORWARD TIMELINE...
       </div>
     );
   }
@@ -91,67 +133,122 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
     }
   };
 
+  const handleRestartReplay = () => {
+    lastCrossedNodeRef.current = 0;
+    setReplayProgress(0);
+    setPlaying(true);
+  };
+
+  const handleSkipToEnd = () => {
+    lastCrossedNodeRef.current = 12;
+    setPlaying(false);
+    setReplayProgress(12);
+  };
+
   return (
-    <div style={{ maxWidth: 1260, width: '100%', margin: '0 auto', padding: '14px 16px 40px' }}>
-      {/* Top Banner */}
-      <div className="chrono-hud" style={{ borderRadius: 6, marginBottom: 14, border: '1px solid var(--magenta)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span className="badge badge-cyan">{report.calendarLabel}</span>
-          <span className="badge badge-magenta">PHASE 3 &amp; 4 // 正向重构与追溯清算</span>
-          <span className="glitch-text" data-text="TIMELINE RECONSTRUCTED" style={{ fontSize: 16, fontWeight: 800 }}>
-            TIMELINE RECONSTRUCTED
-          </span>
+    <div style={{ maxWidth: 1280, width: '100%', margin: '0 auto', padding: '16px 18px 44px' }}>
+      {/* Top Twin Time-Flow Crest with Three.js 3D Forward Hourglass */}
+      <DossierHeaderCrest
+        kicker={`${report.calendarLabel} // RED ROOM SETTLEMENT`}
+        title="TIMELINE SETTLEMENT DOSSIER"
+        subtitleZh="正向因果重构与追溯清算"
+        hourglassMode="forward"
+      />
+
+      {/* Red Room Action Bar */}
+      <div
+        className="panel-ornate"
+        style={{
+          marginBottom: 14,
+          padding: '10px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <ChronoGyro3D
+            mode="forward"
+            disturbance={playing ? 0.55 : 0.12}
+            size={44}
+            interactive
+          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="badge badge-amber">{report.calendarLabel}</span>
+            <span className="badge badge-magenta">FORWARD CAUSALITY ► {selectedStockReport.frames[replayNode]?.time}</span>
+          </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button className="btn btn-sm" onClick={onOpenRulesModal}>[?] RULES</button>
           <button className="btn btn-sm" onClick={onOpenAgentModal}>[AI] {state.gameId}</button>
           <button
-            className="btn btn-primary"
+            className={`btn btn-sm ${confirmExit ? 'btn-magenta' : ''}`}
+            onClick={handleExitClick}
+            title="提前离开对局并返回大厅"
+          >
+            {confirmExit ? '确认撤离?' : '⎋ EXIT'}
+          </button>
+          <button
+            className="btn btn-magenta btn-sheen"
             disabled={submitting || state.you.ready}
             onClick={() => void handleAdvance()}
           >
             {state.you.ready
               ? '✓ READY — 等待其他玩家...'
               : state.dayIndex < state.totalDays
-              ? '⏭ JUMP TO PREVIOUS DAY // 穿越至前一日'
-              : '🏆 VIEW FINAL STANDINGS // 查看最终结算'}
+              ? '◄ JUMP TO PREVIOUS DAY // 穿越至前一日'
+              : '🏆 VIEW FINAL DOSSIER // 查看最终档案'}
           </button>
         </div>
       </div>
 
       {/* Phase 3: Forward Timeline Replay + Your Order Executions */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: 14, marginBottom: 14 }}>
-        <div className="panel">
+        <div className="panel-ornate">
           <div className="panel-header">
             <span>CAUSALITY REPLAY // 正向因果重放 ({selectedStockReport.frames[replayNode]?.time})</span>
             <div style={{ display: 'flex', gap: 6 }}>
               <button className="btn btn-sm" onClick={() => setPlaying((p) => !p)}>
                 {playing ? '⏸ PAUSE' : '▶ PLAY'}
               </button>
-              <button className="btn btn-sm" onClick={() => { setReplayNode(0); setPlaying(true); }}>
+              <button className="btn btn-sm" onClick={handleRestartReplay}>
                 ↺ REPLAY
               </button>
               <button className="btn btn-sm" onClick={() => setSpeed2x((s) => !s)}>
                 {speed2x ? '2x' : '1x'}
               </button>
-              <button className="btn btn-sm btn-magenta" onClick={() => { setPlaying(false); setReplayNode(12); }}>
+              <button className="btn btn-sm btn-magenta" onClick={handleSkipToEnd}>
                 ⏭ END
               </button>
             </div>
           </div>
 
-          {/* Stock Tabs */}
+          {/* Stock Tabs with Timeline Shift Indicator */}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
             {report.stocks.map((s) => {
               const delta = s.rewrittenClose - s.originalClose;
+              const isSelected = s.stockId === selectedStockReport.stockId;
               return (
                 <button
                   key={s.stockId}
-                  className={`btn btn-sm ${s.stockId === selectedStockReport.stockId ? 'btn-primary' : ''}`}
+                  className={`btn btn-sm ${isSelected ? 'btn-magenta' : ''}`}
                   onClick={() => setSelectedStockId(s.stockId)}
                 >
-                  {s.ticker} {s.name} ({delta >= 0 ? '+' : ''}{delta.toFixed(1)})
+                  <span>{s.ticker}</span>
+                  <span
+                    style={{
+                      color: isSelected
+                        ? '#ffffff'
+                        : delta >= 0
+                        ? 'var(--emerald-bright)'
+                        : 'var(--magenta-bright)'
+                    }}
+                  >
+                    {delta >= 0 ? '+' : ''}{delta.toFixed(1)}
+                  </span>
                 </button>
               );
             })}
@@ -161,74 +258,83 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
             mode="replay"
             report={selectedStockReport}
             replayNode={replayNode}
+            replayProgress={replayProgress}
             yourPlayerId={state.you.id}
-            height={300}
+            height={305}
           />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 10 }}>
-            <div style={{ padding: 8, background: '#070b12', borderRadius: 4, border: '1px solid var(--border-dim)' }}>
+            <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(212, 162, 89, 0.55)' }}>
               <div className="label">09:30 开盘锚点</div>
-              <div className="text-amber" style={{ fontWeight: 700 }}>¥{selectedStockReport.openPrice.toFixed(2)}</div>
+              <div className="font-mono text-amber" style={{ fontWeight: 700 }}>
+                ¥{selectedStockReport.openPrice.toFixed(2)}
+              </div>
             </div>
-            <div style={{ padding: 8, background: '#070b12', borderRadius: 4, border: '1px solid var(--border-dim)' }}>
+            <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(56, 189, 248, 0.55)' }}>
               <div className="label">原始收盘价</div>
-              <div className="text-cyan" style={{ fontWeight: 700 }}>¥{selectedStockReport.originalClose.toFixed(2)}</div>
+              <div className="font-mono text-cyan" style={{ fontWeight: 700 }}>
+                ¥{selectedStockReport.originalClose.toFixed(2)}
+              </div>
             </div>
-            <div style={{ padding: 8, background: '#070b12', borderRadius: 4, border: '1px solid var(--border-dim)' }}>
-              <div className="label">改写后收盘价</div>
-              <div className="text-magenta" style={{ fontWeight: 700 }}>
+            <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(244, 63, 94, 0.55)' }}>
+              <div className="label">改写中现价</div>
+              <div className="font-mono text-magenta" style={{ fontWeight: 700 }}>
                 ¥{selectedStockReport.frames[replayNode]?.rewrittenPrice.toFixed(2)}
               </div>
             </div>
-            <div style={{ padding: 8, background: '#070b12', borderRadius: 4, border: '1px solid var(--border-dim)' }}>
-              <div className="label">时间线偏离</div>
-              <div style={{ fontWeight: 700 }}>
-                {(selectedStockReport.rewrittenClose - selectedStockReport.originalClose >= 0 ? '+' : '')}
+            <div className="tenet-stat-cell">
+              <div className="label">最终时间线偏离</div>
+              <div
+                className="font-mono"
+                style={{
+                  fontWeight: 700,
+                  color:
+                    selectedStockReport.rewrittenClose - selectedStockReport.originalClose >= 0
+                      ? 'var(--emerald-bright)'
+                      : 'var(--magenta-bright)'
+                }}
+              >
+                {selectedStockReport.rewrittenClose - selectedStockReport.originalClose >= 0 ? '+' : ''}
                 ¥{(selectedStockReport.rewrittenClose - selectedStockReport.originalClose).toFixed(2)}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Live Showdown Feed: Your Orders */}
+        {/* Live Showdown Feed: Your Orders with Paradox Reversal Flash */}
         <div className="panel" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="panel-header">
             <span>RETROACTIVE EXECUTION // 你的订单追溯结算</span>
             {mySummary && (
               <span className={`badge ${mySummary.dayPnl >= 0 ? 'badge-emerald' : 'badge-magenta'}`}>
-                今日实际盈亏: {mySummary.dayPnl >= 0 ? '+' : ''}¥{mySummary.dayPnl.toFixed(2)}
+                今日实际: {mySummary.dayPnl >= 0 ? '+' : ''}¥{mySummary.dayPnl.toFixed(2)}
               </span>
             )}
           </div>
 
           {mySummary && (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 8,
-                marginBottom: 10,
-                padding: 8,
-                background: '#070b12',
-                borderRadius: 4,
-                border: '1px solid var(--border-dim)'
-              }}
-            >
-              <div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
+              <div className="tenet-stat-cell">
                 <div className="label">原时间线预期</div>
-                <div style={{ fontWeight: 700 }}>
+                <div className="font-mono" style={{ fontWeight: 700 }}>
                   {mySummary.expectedPnl >= 0 ? '+' : ''}¥{mySummary.expectedPnl.toFixed(0)}
                 </div>
               </div>
-              <div>
-                <div className="label">因果偏离 Paradox</div>
-                <div style={{ fontWeight: 700, color: mySummary.paradoxDelta >= 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
+              <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(244, 63, 94, 0.5)' }}>
+                <div className="label">因果偏离 PARADOX</div>
+                <div
+                  className="font-mono"
+                  style={{
+                    fontWeight: 700,
+                    color: mySummary.paradoxDelta >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)'
+                  }}
+                >
                   {mySummary.paradoxDelta >= 0 ? '+' : ''}¥{mySummary.paradoxDelta.toFixed(0)}
                 </div>
               </div>
-              <div>
+              <div className="tenet-stat-cell" style={{ borderTopColor: 'rgba(56, 189, 248, 0.5)' }}>
                 <div className="label">结算后现金</div>
-                <div className="text-cyan" style={{ fontWeight: 800 }}>
+                <div className="font-mono text-cyan" style={{ fontWeight: 700 }}>
                   ¥{mySummary.endCash.toLocaleString('en-US', { maximumFractionDigits: 2 })}
                 </div>
               </div>
@@ -238,7 +344,7 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
           {yourOrders.length === 0 ? (
             <div className="text-muted">今日你在本时间线未提交任何订单。</div>
           ) : (
-            <div style={{ overflowY: 'auto', maxHeight: 280 }}>
+            <div style={{ overflowY: 'auto', maxHeight: 286 }}>
               <table className="data-table">
                 <thead>
                   <tr>
@@ -251,12 +357,21 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                 <tbody>
                   {yourOrders.map((o) => {
                     const revealed = replayNode >= o.node;
+                    const isSignFlip =
+                      (o.expectedPnl > 1 && o.actualPnl < -1) ||
+                      (o.expectedPnl < -1 && o.actualPnl > 1);
+                    const isParadox = revealed && (isSignFlip || Math.abs(o.actualPnl - o.expectedPnl) >= 400);
+
                     return (
-                      <tr key={o.id} style={{ opacity: revealed ? 1 : 0.32 }}>
+                      <tr
+                        key={o.id}
+                        className={isParadox ? 'paradox-flash' : ''}
+                        style={{ opacity: revealed ? 1 : 0.3, transition: 'opacity 0.25s ease' }}
+                      >
                         <td className="text-cyan">{o.time}</td>
                         <td>
                           <strong>{o.stockId}</strong>{' '}
-                          <span style={{ color: o.quantity > 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
+                          <span style={{ color: o.quantity > 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)' }}>
                             {o.quantity > 0 ? `+${o.quantity}` : o.quantity}
                           </span>
                         </td>
@@ -272,12 +387,19 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                         </td>
                         <td>
                           {revealed ? (
-                            <span>
-                              <span className="text-muted">{o.expectedPnl.toFixed(0)}</span> →{' '}
-                              <strong style={{ color: o.actualPnl >= 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
-                                {o.actualPnl >= 0 ? '+' : ''}{o.actualPnl.toFixed(0)}
-                              </strong>
-                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                              <span>
+                                <span className="text-muted">{o.expectedPnl.toFixed(0)}</span> →{' '}
+                                <strong style={{ color: o.actualPnl >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)' }}>
+                                  {o.actualPnl >= 0 ? '+' : ''}{o.actualPnl.toFixed(0)}
+                                </strong>
+                              </span>
+                              {isSignFlip && (
+                                <span className="badge badge-magenta" style={{ padding: '1px 4px', fontSize: 9 }}>
+                                  PARADOX
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             '—'
                           )}
@@ -292,28 +414,64 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
         </div>
       </div>
 
-      {/* Daily Awards */}
+      {/* Daily Awards as Ornate Luxury 3D Metallic Medal Cards */}
       {report.awards.length > 0 && (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
-          {report.awards.map((aw) => (
-            <div
-              key={`${aw.title}-${aw.playerId}`}
-              className="panel"
-              style={{ flex: '1 1 240px', padding: '10px 14px', borderColor: 'var(--amber)' }}
-            >
-              <div className="badge badge-amber" style={{ marginBottom: 4 }}>
-                {aw.title} // {aw.titleEn}
-              </div>
-              <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--cyan)' }}>{aw.playerName}</div>
-              <div className="text-secondary" style={{ fontSize: 12 }}>{aw.detail}</div>
-            </div>
-          ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 12, marginBottom: 14 }}>
+          {report.awards.map((aw, idx) => {
+            const cardClass =
+              idx === 0 ? 'card-luxury-gold' : idx === 1 ? 'card-luxury-crimson' : 'card-luxury-ice';
+            const glint =
+              idx === 0
+                ? 'rgba(253, 230, 138, 0.25)'
+                : idx === 1
+                ? 'rgba(244, 63, 94, 0.25)'
+                : 'rgba(56, 189, 248, 0.25)';
+            const badgeClass =
+              idx === 0 ? 'badge-amber' : idx === 1 ? 'badge-magenta' : 'badge-cyan';
+
+            return (
+              <TiltCard3D
+                key={`${aw.title}-${aw.playerId}`}
+                className={`panel-ornate ${cardClass}`}
+                accentColor={glint}
+                style={{ padding: '13px 16px' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                  {idx === 0 ? (
+                    <ClockworkReaperEmblem size={58} />
+                  ) : idx === 1 ? (
+                    <ShatteredHourglassEmblem size={58} />
+                  ) : (
+                    <ContrarianOracleEmblem size={58} />
+                  )}
+                  <div style={{ minWidth: 0 }}>
+                    <span className={`badge ${badgeClass}`} style={{ marginBottom: 5 }}>
+                      {aw.title} // {aw.titleEn}
+                    </span>
+                    <div
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontWeight: 700,
+                        fontSize: 17,
+                        color: 'var(--text-primary)'
+                      }}
+                    >
+                      {aw.playerName}
+                    </div>
+                    <div className="text-secondary" style={{ fontSize: 11.5, marginTop: 2 }}>
+                      {aw.detail}
+                    </div>
+                  </div>
+                </div>
+              </TiltCard3D>
+            );
+          })}
         </div>
       )}
 
       {/* Phase 4: Standings & Full Revealed Trades */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.25fr', gap: 14 }}>
-        <div className="panel">
+        <div className="panel-ornate">
           <div className="panel-header">
             <span>DAILY STANDINGS // 当日资产清算榜</span>
           </div>
@@ -339,13 +497,13 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                     <td className="text-secondary">
                       {s.expectedPnl >= 0 ? '+' : ''}¥{s.expectedPnl.toFixed(0)}
                     </td>
-                    <td style={{ color: s.paradoxDelta >= 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
+                    <td style={{ color: s.paradoxDelta >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)' }}>
                       {s.paradoxDelta >= 0 ? '+' : ''}¥{s.paradoxDelta.toFixed(0)}
                     </td>
-                    <td style={{ fontWeight: 700, color: s.dayPnl >= 0 ? 'var(--emerald)' : 'var(--magenta)' }}>
+                    <td style={{ fontWeight: 700, color: s.dayPnl >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)' }}>
                       {s.dayPnl >= 0 ? '+' : ''}¥{s.dayPnl.toFixed(0)}
                     </td>
-                    <td className="text-cyan" style={{ fontWeight: 800 }}>
+                    <td className="text-cyan" style={{ fontWeight: 700 }}>
                       ¥{s.endCash.toLocaleString('en-US', { maximumFractionDigits: 2 })}
                     </td>
                   </tr>
@@ -354,7 +512,7 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
           </table>
         </div>
 
-        <div className="panel">
+        <div className="panel-ornate">
           <div className="panel-header">
             <span>REVEALED TIMELINE LEDGER // 全员公开复盘 ({filteredAllOrders.length})</span>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -400,11 +558,11 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
                     <td className="text-cyan">{o.time}</td>
                     <td>{o.playerName}</td>
                     <td style={{ fontWeight: 700 }}>{o.stockId}</td>
-                    <td style={{ color: o.quantity > 0 ? 'var(--emerald)' : 'var(--magenta)', fontWeight: 700 }}>
+                    <td style={{ color: o.quantity > 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)', fontWeight: 700 }}>
                       {o.quantity > 0 ? `+${o.quantity}` : o.quantity}
                     </td>
                     <td>¥{o.execPrice.toFixed(2)}</td>
-                    <td style={{ color: o.actualPnl >= 0 ? 'var(--emerald)' : 'var(--magenta)', fontWeight: 700 }}>
+                    <td style={{ color: o.actualPnl >= 0 ? 'var(--emerald-bright)' : 'var(--magenta-bright)', fontWeight: 700 }}>
                       {o.actualPnl >= 0 ? '+' : ''}¥{o.actualPnl.toFixed(0)}
                     </td>
                   </tr>
@@ -412,6 +570,46 @@ export const SettlementView: React.FC<SettlementViewProps> = ({
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+
+      {/* Bottom Full-Width Timeline Summary Bar */}
+      <div className="timeline-summary-bar font-mono">
+        <span className="text-amber" style={{ fontFamily: 'var(--font-display)', letterSpacing: '0.14em', fontWeight: 700 }}>
+          TIMELINE SUMMARY // {selectedStockReport.ticker} 时间线总结
+        </span>
+        <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', fontSize: 12 }}>
+          <span>
+            <span className="text-muted">开盘锚点 ANCHOR </span>
+            <strong className="text-amber">¥{selectedStockReport.openPrice.toFixed(2)}</strong>
+          </span>
+          <span>
+            <span className="text-muted">原始收盘 ORIGINAL </span>
+            <strong className="text-cyan">¥{selectedStockReport.originalClose.toFixed(2)}</strong>
+          </span>
+          <span>
+            <span className="text-muted">改写收盘 REWRITTEN </span>
+            <strong className="text-magenta">¥{selectedStockReport.rewrittenClose.toFixed(2)}</strong>
+          </span>
+          <span>
+            <span className="text-muted">因果偏离 GAP </span>
+            <strong
+              style={{
+                color:
+                  selectedStockReport.rewrittenClose - selectedStockReport.originalClose >= 0
+                    ? 'var(--emerald-bright)'
+                    : 'var(--magenta-bright)'
+              }}
+            >
+              {selectedStockReport.rewrittenClose - selectedStockReport.originalClose >= 0 ? '+' : ''}
+              {(
+                ((selectedStockReport.rewrittenClose - selectedStockReport.originalClose) /
+                  Math.max(1, selectedStockReport.originalClose)) *
+                100
+              ).toFixed(1)}
+              %
+            </strong>
+          </span>
         </div>
       </div>
     </div>
